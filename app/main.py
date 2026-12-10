@@ -129,9 +129,10 @@ async def search_food(q: str = Query(..., min_length=1)):
 @app.post("/workouts", tags=["Workouts"])
 async def add_workout(w: WorkoutCreate, user_id: str = Depends(get_current_user_id)):
     for ex in w.exercises:
-        ex_oid = to_oid(ex.exercise_id)
-        if not await db.exercises.find_one({"_id": ex_oid}):
+        db_ex = await db.exercises.find_one({"_id": to_oid(ex.exercise_id)})
+        if not db_ex:
             raise HTTPException(404, f"Pratimas nerastas: {ex.exercise_id}")
+        ex.exercise_name = db_ex["name"]  # automatiškai paima tikrą pavadinimą
 
     doc = {**w.model_dump(), "user_id": user_id}
     res = await db.workouts.insert_one(doc)
@@ -154,8 +155,10 @@ async def delete_workout(workout_id: str, user_id: str = Depends(get_current_use
 # --- MITYBA (CRUD) ---
 @app.post("/meals", tags=["Meals"])
 async def add_meal(m: MealLogCreate, user_id: str = Depends(get_current_user_id)):
-    if not await db.food_items.find_one({"_id": to_oid(m.food_id)}):
+    db_food = await db.food_items.find_one({"_id": to_oid(m.food_id)})
+    if not db_food:
         raise HTTPException(404, f"Maisto produktas nerastas: {m.food_id}")
+    m.food_name = db_food["name"]
 
     doc = {**m.model_dump(), "user_id": user_id}
     res = await db.meal_logs.insert_one(doc)
