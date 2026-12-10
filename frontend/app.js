@@ -69,7 +69,8 @@ function initApp() {
   appScreen.classList.remove("hidden");
   userName.textContent = localStorage.getItem("name") || "";
   loadMeals().then(() => loadAnalytics());
-  loadWorkouts(); loadWeights(); loadGoals();
+  loadWorkouts();
+  loadWeights();
 }
 
 async function loadAnalytics() {
@@ -279,8 +280,6 @@ async function loadMeals() {
           </li>`).join("")}
       </ol>
     </li>`).join("") : `<li class="text-sm text-slate-400">Įrašų dar nėra</li>`;
-
-  loadGoals();
 }
 
 async function delMeal(id) {
@@ -389,3 +388,4 @@ async function loadGoals() {
   goalList.innerHTML = html || empty;
   overviewGoals.innerHTML = html || empty;
 }
+initApp();
