@@ -27,19 +27,40 @@
 
       <!-- Login forma -->
       <div id="loginForm" class="space-y-3">
-        <input id="lEmail" type="email" value="demo@nemesk.lt" placeholder="El. paštas" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        <input id="lPass" type="password" value="demo123" placeholder="Slaptažodis" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">El. paštas</label>
+          <input id="lEmail" type="email" value="demo@nemesk.lt" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Slaptažodis</label>
+          <input id="lPass" type="password" value="demo123" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
         <button onclick="login()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold transition">Prisijungti</button>
       </div>
 
       <!-- Register forma -->
       <div id="regForm" class="hidden space-y-3">
-        <input id="rName" placeholder="Vardas" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
-        <input id="rEmail" type="email" placeholder="El. paštas" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
-        <input id="rPass" type="password" placeholder="Slaptažodis (min. 6 simb.)" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Vardas</label>
+          <input id="rName" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">El. paštas</label>
+          <input id="rEmail" type="email" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Slaptažodis (min. 6 simb.)</label>
+          <input id="rPass" type="password" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
         <div class="grid grid-cols-2 gap-3">
-          <input id="rAge" type="number" placeholder="Amžius" class="border border-slate-200 p-3 rounded-xl text-sm" />
-          <input id="rHeight" type="number" placeholder="Ūgis (cm)" class="border border-slate-200 p-3 rounded-xl text-sm" />
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Amžius (nebūtina)</label>
+            <input id="rAge" type="number" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Ūgis, cm (nebūtina)</label>
+            <input id="rHeight" type="number" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
         </div>
         <button onclick="register()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold transition">Sukurti paskyrą</button>
       </div>

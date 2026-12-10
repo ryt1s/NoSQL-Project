@@ -7,8 +7,6 @@ class UserCreate(BaseModel):
     name: str = Field(..., min_length=1)
     email: str = Field(..., min_length=5)
     password: str = Field(..., min_length=6)
-    age: int = Field(..., ge=10, le=120)
-    height_cm: float = Field(..., ge=50, le=250)
 
     @field_validator("name")
     @classmethod

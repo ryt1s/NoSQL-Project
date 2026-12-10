@@ -44,9 +44,16 @@ async function login() {
 }
 
 async function register() {
+  const payload = {
+    name: rName.value,
+    email: rEmail.value,
+    password: rPass.value,
+    ...(rAge.value && { age: +rAge.value }),
+    ...(rHeight.value && { height_cm: +rHeight.value })
+  };
   const res = await fetch(`${API}/auth/register`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: rName.value, email: rEmail.value, password: rPass.value, age: +rAge.value, height_cm: +rHeight.value })
+    body: JSON.stringify(payload)
   });
   const data = await res.json();
   if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Registracijos klaida", false);
