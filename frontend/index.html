@@ -225,21 +225,30 @@
 
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
           <h3 class="font-bold text-lg">Tikslai</h3>
-          <div class="grid grid-cols-3 gap-2">
-            <select id="goalType" class="border border-slate-200 p-2.5 rounded-xl text-sm">
-              <option value="weight">Tikslinis svoris (kg)</option>
-              <option value="workouts_per_week">Treniruotės / sav.</option>
-              <option value="daily_calories">Dienos kalorijos</option>
-            </select>
-            <input id="goalVal" type="number" placeholder="Reikšmė" class="border border-slate-200 p-2.5 rounded-xl text-sm" />
-            <input id="goalDeadline" type="date" class="border border-slate-200 p-2.5 rounded-xl text-sm" />
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-500 mb-1">Tikslo tipas</label>
+              <select id="goalType" onchange="onGoalTypeChange()" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm">
+                <option value="weight">Tikslinis svoris (kg)</option>
+                <option value="workouts_per_week">Treniruotės per savaitę</option>
+                <option value="daily_calories">Dienos kalorijos (kcal)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">Reikšmė</label>
+                <input id="goalVal" type="number" placeholder="pvz. 80" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+              </div>
+              <div id="goalDeadlineWrap">
+                <label class="block text-xs text-slate-500 mb-1">Terminas</label>
+                <input id="goalDeadline" type="date" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+              </div>
+            </div>
+            <button onclick="addGoal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition">+ Pridėti tikslą</button>
           </div>
-          <button onclick="addGoal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition">Pridėti tikslą</button>
-          <ul id="goalList" class="space-y-2 text-sm"></ul>
+          <ul id="goalList" class="space-y-3"></ul>
         </div>
-
-    </main>
-  </div>
+      </section>
 
 <script src="app.js"></script>
 </body>

@@ -318,33 +318,67 @@ async function addWeight() {
   loadWeights(); loadAnalytics();
 }
 
+function onGoalTypeChange() {
+  const type = goalType.value;
+  goalDeadlineWrap.classList.toggle("hidden", type !== "weight");
+  const placeholders = { weight: "pvz. 80", workouts_per_week: "pvz. 4", daily_calories: "pvz. 2200" };
+  goalVal.placeholder = placeholders[type] || "Reikšmė";
+}
+
+async function addGoal() {
+  const val = +goalVal.value;
+  if (!val || val <= 0) return notify("Įveskite teigiamą reikšmę", false);
+
+  const payload = { goal_type: goalType.value, target_value: val };
+  if (goalType.value === "weight" && goalDeadline.value) {
+    payload.deadline = `${goalDeadline.value}T23:59:59Z`;
+  }
+
+  const res = await fetch(`${API}/goals`, { method: "POST", headers: headers(), body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Netinkama reikšmė", false);
+
+  goalVal.value = ""; goalDeadline.value = "";
+  notify("Tikslas išsaugotas!");
+  loadGoals();
+}
+
 async function loadGoals() {
   const res = await fetch(`${API}/goals`, { headers: headers() });
   const items = await res.json();
-  const labels = { weight: "Tikslinis svoris", workouts_per_week: "Treniruotės / sav.", daily_calories: "Dienos kalorijos" };
+  const labels = { weight: "Tikslinis svoris", workouts_per_week: "Treniruotės per savaitę", daily_calories: "Dienos kalorijos" };
 
   const html = items.map(g => {
-    const dl = g.deadline ? ` · iki ${g.deadline.slice(0, 10)}` : "";
-    let progressText = "", pct = 0;
+    let badge = "", mainText = "", subText = "", pct = 0;
 
     if (g.goal_type === "daily_calories") {
+      badge = "Kasdien";
       pct = Math.min(100, Math.round((statsState.todayKcal / g.target_value) * 100));
-      progressText = `${statsState.todayKcal} / ${g.target_value} kcal (${pct}%)`;
+      mainText = `${statsState.todayKcal} / ${g.target_value} kcal`;
+      subText = `${pct}% dienos normos`;
     } else if (g.goal_type === "workouts_per_week") {
+      badge = "Kas savaitę";
       pct = Math.min(100, Math.round((statsState.workouts / g.target_value) * 100));
-      progressText = `${statsState.workouts} / ${g.target_value} tr. (${pct}%)`;
+      mainText = `${statsState.workouts} / ${g.target_value} treniruotės`;
+      subText = `${pct}% savaitės tikslo`;
     } else if (g.goal_type === "weight") {
+      badge = g.deadline ? `Iki ${g.deadline.slice(0, 10)}` : "Be termino";
       const cur = statsState.weight ?? "-";
       const diff = statsState.weight ? Math.abs(statsState.weight - g.target_value).toFixed(1) : null;
       pct = diff !== null ? Math.max(10, Math.min(100, Math.round(100 - diff * 5))) : 0;
-      progressText = `Dabar: ${cur} kg → Tikslas: ${g.target_value} kg`;
+      mainText = `${cur} → ${g.target_value} kg`;
+      subText = diff !== null ? `Liko ${diff} kg` : "Įveskite dabartinį svorį";
     }
 
     return `
-      <li class="p-3 bg-slate-50 rounded-xl space-y-1.5">
-        <div class="flex justify-between text-xs">
-          <span class="font-semibold">${labels[g.goal_type] || g.goal_type}<span class="font-normal text-slate-400">${dl}</span></span>
-          <span class="text-indigo-600 font-medium">${progressText}</span>
+      <li class="p-4 bg-slate-50 border border-slate-100 rounded-xl space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="font-semibold text-sm text-slate-800">${labels[g.goal_type] || g.goal_type}</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-500">${badge}</span>
+        </div>
+        <div class="flex justify-between items-baseline">
+          <span class="text-base font-bold text-indigo-600">${mainText}</span>
+          <span class="text-xs text-slate-500">${subText}</span>
         </div>
         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
           <div class="bg-indigo-600 h-2 rounded-full transition-all" style="width:${pct}%"></div>
@@ -352,18 +386,7 @@ async function loadGoals() {
       </li>`;
   }).join("");
 
-  goalList.innerHTML = html || `<li class="text-slate-400">Tikslų nėra</li>`;
-  overviewGoals.innerHTML = html || `<li class="text-slate-400">Tikslų nėra</li>`;
-}
-
-async function addGoal() {
-  const payload = { goal_type: goalType.value, target_value: +goalVal.value };
-  if (goalDeadline.value) payload.deadline = `${goalDeadline.value}T23:59:59Z`;
-
-  const res = await fetch(`${API}/goals`, { method: "POST", headers: headers(), body: JSON.stringify(payload) });
-  const data = await res.json();
-  if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Netinkama reikšmė", false);
-  goalVal.value = ""; goalDeadline.value = "";
-  notify("Tikslas pridėtas!");
-  loadGoals();
+  const empty = `<li class="text-sm text-slate-400">Tikslų nėra</li>`;
+  goalList.innerHTML = html || empty;
+  overviewGoals.innerHTML = html || empty;
 }
