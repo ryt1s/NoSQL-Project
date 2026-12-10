@@ -68,7 +68,8 @@ function initApp() {
   authScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
   userName.textContent = localStorage.getItem("name") || "";
-  loadAnalytics(); loadWorkouts(); loadMeals(); loadWeights(); loadGoals();
+  loadMeals().then(() => loadAnalytics());
+  loadWorkouts(); loadWeights(); loadGoals();
 }
 
 async function loadAnalytics() {
@@ -84,9 +85,8 @@ async function loadAnalytics() {
     ["Treniruotės", data.workouts_count, "text-indigo-600"],
     ["Treniruočių min.", data.total_workout_minutes, "text-violet-600"],
     ["Pakeltas svoris", `${data.total_volume_kg} kg`, "text-emerald-600"],
-    ["Kalorijos", `${data.total_calories_7d} kcal`, "text-amber-600"]
+    ["Šiandienos kalorijos", `${statsState.todayKcal} kcal`, "text-amber-600"]
   ].map(([k, v, c]) => `<div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100"><div class="text-xs text-slate-500 font-medium">${k}</div><div class="text-2xl font-extrabold mt-1 ${c}">${v}</div></div>`).join("");
-  loadGoals();
 }
 
 // --- TRENIRUOTĖS ---
@@ -175,7 +175,7 @@ async function saveMeal() {
   if (!res.ok) return notify("Klaida įrašant maistą", false);
   selectedFoodBox.classList.add("hidden");
   notify("Maistas pridėtas!");
-  loadMeals(); loadAnalytics();
+  await loadMeals(); loadAnalytics();
 }
 
 async function loadMeals() {
@@ -194,7 +194,7 @@ async function loadMeals() {
 
 async function delMeal(id) {
   await fetch(`${API}/meals/${id}`, { method: "DELETE", headers: headers() });
-  loadMeals(); loadAnalytics();
+  await loadMeals(); loadAnalytics();
 }
 
 // --- SVORIS IR TIKSLAI ---
