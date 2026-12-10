@@ -153,6 +153,9 @@ async def delete_workout(workout_id: str, user_id: str = Depends(get_current_use
 # --- MITYBA (CRUD) ---
 @app.post("/meals", tags=["Meals"])
 async def add_meal(m: MealLogCreate, user_id: str = Depends(get_current_user_id)):
+    if not await db.food_items.find_one({"_id": to_oid(m.food_id)}):
+        raise HTTPException(404, f"Maisto produktas nerastas: {m.food_id}")
+
     doc = {**m.model_dump(), "user_id": user_id}
     res = await db.meal_logs.insert_one(doc)
     await invalidate_analytics(user_id)

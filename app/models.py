@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
-from typing import List, Optional
-from pydantic import BaseModel, Field, field_validator
+from typing import List, Optional, Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class UserCreate(BaseModel):
     name: str
@@ -44,20 +44,58 @@ class WorkoutCreate(BaseModel):
             raise ValueError("Pavadinimas negali būti tuščias")
         return v.strip()
 
+    @field_validator("date")
+    @classmethod
+    def date_not_in_future(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        if v > datetime.now(timezone.utc):
+            raise ValueError("Data negali būti ateityje")
+        return v
+
 class FoodItem(BaseModel):
-    name: str
-    calories_per_100g: float
-    protein_per_100g: float
-    carbs_per_100g: float
-    fat_per_100g: float
+    name: str = Field(..., min_length=1)
+    calories_per_100g: float = Field(..., ge=0, le=900)
+    protein_per_100g: float = Field(..., ge=0, le=100)
+    carbs_per_100g: float = Field(..., ge=0, le=100)
+    fat_per_100g: float = Field(..., ge=0, le=100)
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Pavadinimas negali būti tuščias")
+        return v.strip()
+
+    @model_validator(mode="after")
+    def macros_within_100g(self):
+        if self.protein_per_100g + self.carbs_per_100g + self.fat_per_100g > 100:
+            raise ValueError("Baltymų, angliavandenių ir riebalų suma negali viršyti 100 g")
+        return self
 
 class MealLogCreate(BaseModel):
-    food_id: str
-    food_name: str
-    grams: float
-    calories: float
-    meal_type: str
+    food_id: str = Field(..., min_length=1)
+    food_name: str = Field(..., min_length=1)
+    grams: float = Field(..., gt=0, le=5000)
+    calories: float = Field(..., ge=0)
+    meal_type: Literal["Pusryčiai", "Pietūs", "Vakarienė", "Užkandis"]
     date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("food_id", "food_name")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Laukas negali būti tuščias")
+        return v.strip()
+
+    @field_validator("date")
+    @classmethod
+    def date_not_in_future(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        if v > datetime.now(timezone.utc):
+            raise ValueError("Data negali būti ateityje")
+        return v
 
 class WeightLogCreate(BaseModel):
     weight_kg: float = Field(..., gt=0, le=300)
