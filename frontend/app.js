@@ -63,14 +63,40 @@ async function logout() {
   location.reload();
 }
 
-function initApp() {
-  if (!token) return;
-  authScreen.classList.add("hidden");
-  appScreen.classList.remove("hidden");
-  userName.textContent = localStorage.getItem("name") || "";
-  loadMeals().then(() => loadAnalytics());
-  loadWorkouts();
-  loadWeights();
+async function initApp() {
+  if (!token) {
+    authScreen.classList.remove("hidden");
+    appScreen.classList.add("hidden");
+    return;
+  }
+
+  try {
+    const res = await fetch(`${API}/auth/me`, {
+      headers: headers()
+    });
+
+    if (!res.ok) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("name");
+      token = null;
+
+      authScreen.classList.remove("hidden");
+      appScreen.classList.add("hidden");
+      return;
+    }
+
+    authScreen.classList.add("hidden");
+    appScreen.classList.remove("hidden");
+    userName.textContent = localStorage.getItem("name") || "";
+
+    await loadMeals();
+    await loadAnalytics();
+    loadWorkouts();
+    loadWeights();
+
+  } catch (error) {
+    notify("Nepavyko prisijungti prie serverio", false);
+  }
 }
 
 async function loadAnalytics() {
