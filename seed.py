@@ -18,8 +18,6 @@ async def seed():
         "name": "Jonas Sportininkas",
         "email": "demo@nemesk.lt",
         "password_hash": pwd_ctx.hash("demo123"),
-        "age": 24,
-        "height_cm": 182.0,
         "created_at": datetime.now(timezone.utc)
     })
     uid = str(user_res.inserted_id)
@@ -44,7 +42,7 @@ async def seed():
         {"name": "Avižiniai dribsniai", "calories_per_100g": 389, "protein_per_100g": 16.9, "carbs_per_100g": 66.3, "fat_per_100g": 6.9},
         {"name": "Bananas", "calories_per_100g": 89, "protein_per_100g": 1.1, "carbs_per_100g": 22.8, "fat_per_100g": 0.3},
         {"name": "Varškė 9%", "calories_per_100g": 159, "protein_per_100g": 16.7, "carbs_per_100g": 2.0, "fat_per_100g": 9.0},
-        {"name": "Lašiša", "calories_per_100g": 208, "protein_per_100g": 20, "carbs_per_100g_per_100g": 0, "fat_per_100g": 13}
+        {"name": "Lašiša", "calories_per_100g": 208, "protein_per_100g": 20, "carbs_per_100g": 0, "fat_per_100g": 13}
     ]
     f_res = await db.food_items.insert_many(foods)
     f_ids = [str(i) for i in f_res.inserted_ids]
