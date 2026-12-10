@@ -20,7 +20,7 @@ async def seed():
         "password_hash": pwd_ctx.hash("demo123"),
         "age": 24,
         "height_cm": 182.0,
-        "created_at": lambda: datetime.now(timezone.utc)()
+        "created_at": datetime.now(timezone.utc)
     })
     uid = str(user_res.inserted_id)
 
@@ -53,7 +53,7 @@ async def seed():
         await es_client.index(index="food_items", id=f_id, document=doc)
 
     # 4. Treniruotės (įdėtinė struktūra)
-    now = lambda: datetime.now(timezone.utc)()
+    now = datetime.now(timezone.utc)
     await db.workouts.insert_many([
         {
             "user_id": uid, "title": "Krūtinė ir presas", "duration_min": 55, "date": now - timedelta(days=2),
