@@ -127,6 +127,11 @@ async def search_food(q: str = Query(..., min_length=1)):
 # --- TRENIRUOTĖS (CRUD) ---
 @app.post("/workouts", tags=["Workouts"])
 async def add_workout(w: WorkoutCreate, user_id: str = Depends(get_current_user_id)):
+    for ex in w.exercises:
+        ex_oid = to_oid(ex.exercise_id)
+        if not await db.exercises.find_one({"_id": ex_oid}):
+            raise HTTPException(404, f"Pratimas nerastas: {ex.exercise_id}")
+
     doc = {**w.model_dump(), "user_id": user_id}
     res = await db.workouts.insert_one(doc)
     await invalidate_analytics(user_id)

@@ -16,19 +16,33 @@ class Exercise(BaseModel):
     description: str
 
 class WorkoutSet(BaseModel):
-    reps: int
-    weight_kg: float
+    reps: int = Field(..., gt=0, le=500)
+    weight_kg: float = Field(..., ge=0)
 
 class WorkoutExercise(BaseModel):
-    exercise_id: str
-    exercise_name: str
-    sets: List[WorkoutSet]
+    exercise_id: str = Field(..., min_length=1)
+    exercise_name: str = Field(..., min_length=1)
+    sets: List[WorkoutSet] = Field(..., min_length=1)
 
+    @field_validator("exercise_id", "exercise_name")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Laukas negali būti tuščias")
+        return v.strip()
+    
 class WorkoutCreate(BaseModel):
-    title: str
-    duration_min: int
+    title: str = Field(..., min_length=1)
+    duration_min: int = Field(..., gt=0, le=600)
     date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     exercises: List[WorkoutExercise]
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Pavadinimas negali būti tuščias")
+        return v.strip()
 
 class FoodItem(BaseModel):
     name: str
