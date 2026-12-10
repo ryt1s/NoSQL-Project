@@ -33,9 +33,9 @@ class WorkoutCreate(BaseModel):
 class FoodItem(BaseModel):
     name: str
     calories_per_100g: float
-    protein: float
-    carbs: float
-    fat: float
+    protein_per_100g: float
+    carbs_per_100g: float
+    fat_per_100g: float
 
 class MealLogCreate(BaseModel):
     food_id: str
