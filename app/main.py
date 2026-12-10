@@ -108,12 +108,18 @@ async def create_food(food: FoodItem, _: str = Depends(get_current_user_id)):
     await es_client.index(index="food_items", id=f_id, document=food.model_dump())
     return {"id": f_id, **food.model_dump()}
 
-# --- PAIEŠKA (Elasticsearch) ---
 @app.get("/search/exercises", tags=["Search (ES)"])
 async def search_exercises(q: str = Query(..., min_length=1)):
     res = await es_client.search(
         index="exercises",
-        query={"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category", "description"], "fuzziness": "AUTO"}}
+        query={
+            "bool": {
+                "should": [
+                    {"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category"], "type": "phrase_prefix"}},
+                    {"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category", "description"], "fuzziness": "AUTO"}}
+                ]
+            }
+        }
     )
     return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
 

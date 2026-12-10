@@ -92,8 +92,8 @@ async function loadAnalytics() {
 // --- TRENIRUOTĖS ---
 async function searchExercises() {
   const q = exSearch.value.trim();
-  if (!q) { exSearchResults.innerHTML = ""; return; }
-  const res = await fetch(`${API}/search/exercises?q=${encodeURIComponent(q)}`);
+  const url = q ? `${API}/search/exercises?q=${encodeURIComponent(q)}` : `${API}/exercises`;
+  const res = await fetch(url);
   const items = await res.json();
   exSearchResults.innerHTML = items.length ? items.map(i =>
     `<li onclick='pickEx(${JSON.stringify(i)})' class="p-2 bg-slate-50 hover:bg-indigo-50 rounded-lg cursor-pointer flex justify-between"><b>${i.name}</b><span class="text-slate-400">${i.muscle_group}</span></li>`
@@ -103,26 +103,49 @@ async function searchExercises() {
 function pickEx(ex) {
   selectedEx = ex;
   selectedExName.textContent = ex.name;
+  setsContainer.innerHTML = "";
+  addSetRow();
   selectedExBox.classList.remove("hidden");
+}
+
+function addSetRow() {
+  const idx = setsContainer.children.length + 1;
+  const row = document.createElement("div");
+  row.className = "set-row bg-white p-2 rounded-lg border space-y-1.5";
+  row.innerHTML = `
+    <div class="flex justify-between items-center font-medium text-slate-600">
+      <span>Serija ${idx}</span>
+      ${idx > 1 ? `<button onclick="this.closest('.set-row').remove()" class="text-red-500 text-[11px]">✕</button>` : ""}
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div>
+        <label class="block text-[11px] text-slate-500 mb-0.5">Pakartojimai</label>
+        <input type="number" class="s-reps w-full border p-1.5 rounded" placeholder="pvz. 10" />
+      </div>
+      <div>
+        <label class="block text-[11px] text-slate-500 mb-0.5">Svoris (kg)</label>
+        <input type="number" class="s-weight w-full border p-1.5 rounded" placeholder="0" />
+      </div>
+    </div>`;
+  setsContainer.appendChild(row);
 }
 
 function addExToWorkout() {
   if (!selectedEx) return;
-  const count = Math.max(1, +setCount.value || 1);
-  const reps = +setReps.value;
-  const weight = +setWeight.value || 0;
-  if (!reps || reps <= 0) return notify("Įveskite pakartojimų skaičių", false);
+  const sets = [...setsContainer.querySelectorAll(".set-row")].map(r => ({
+    reps: +r.querySelector(".s-reps").value,
+    weight_kg: +r.querySelector(".s-weight").value || 0
+  })).filter(s => s.reps > 0);
 
-  const sets = Array.from({ length: count }, () => ({ reps, weight_kg: weight }));
+  if (!sets.length) return notify("Įveskite bent vienos serijos pakartojimus", false);
   draftExList.push({ exercise_id: selectedEx.id, exercise_name: selectedEx.name, sets });
 
   draftExercises.innerHTML = draftExList.map(e =>
-    `<li class="p-2 bg-slate-100 rounded-lg">✓ <b>${e.exercise_name}</b> — ${e.sets.length} ser. × ${e.sets[0].reps} pak. (${e.sets[0].weight_kg} kg)</li>`
+    `<li class="p-2 bg-slate-100 rounded-lg">✓ <b>${e.exercise_name}</b> (${e.sets.map(s => `${s.reps}×${s.weight_kg}kg`).join(", ")})</li>`
   ).join("");
 
   selectedExBox.classList.add("hidden");
   exSearch.value = ""; exSearchResults.innerHTML = "";
-  setCount.value = ""; setReps.value = ""; setWeight.value = "";
 }
 
 async function saveWorkout() {
@@ -144,7 +167,7 @@ async function loadWorkouts() {
       <div class="space-y-1.5">
         <div class="font-semibold">${w.title} <span class="text-xs font-normal text-slate-500">· ${w.duration_min} min · ${w.date.slice(0,10)}</span></div>
         <div class="space-y-1 text-xs text-slate-600">
-          ${w.exercises.map(e => `<div>• <b>${e.exercise_name}</b> — ${e.sets.length} ser. × ${e.sets[0]?.reps ?? 0} pak. (${e.sets[0]?.weight_kg ?? 0} kg)</div>`).join("") || "<div>Be pratimų</div>"}
+          ${w.exercises.map(e => `<div>• <b>${e.exercise_name}</b>: ${e.sets.map((s, i) => `S${i+1}: ${s.reps} pak. (${s.weight_kg} kg)`).join(" · ")}</div>`).join("") || "<div>Be pratimų</div>"}
         </div>
       </div>
       <button onclick="delWorkout('${w.id}')" class="text-xs text-red-500 hover:underline">Trinti</button>
