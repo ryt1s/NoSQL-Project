@@ -75,18 +75,17 @@ function initApp() {
 async function loadAnalytics() {
   const res = await fetch(`${API}/analytics/summary`, { headers: headers() });
   if (res.status === 401) return logout();
-  const { source, data } = await res.json();
+  const { data } = await res.json();
   statsState.workouts = data.workouts_count || 0;
   statsState.weight = data.latest_weight_kg;
 
-  cacheBadge.textContent = source === "redis_cache" ? "⚡ Redis Cache" : "🍃 MongoDB";
-  cacheBadge.className = `text-xs px-3 py-1.5 rounded-full font-mono font-semibold ${source === "redis_cache" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`;
   statsGrid.innerHTML = [
     ["Treniruotės", data.workouts_count, "text-indigo-600"],
     ["Treniruočių min.", data.total_workout_minutes, "text-violet-600"],
     ["Pakeltas svoris", `${data.total_volume_kg} kg`, "text-emerald-600"],
     ["Šiandienos kalorijos", `${statsState.todayKcal} kcal`, "text-amber-600"]
   ].map(([k, v, c]) => `<div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100"><div class="text-xs text-slate-500 font-medium">${k}</div><div class="text-2xl font-extrabold mt-1 ${c}">${v}</div></div>`).join("");
+  loadGoals();
 }
 
 // --- TRENIRUOTĖS ---

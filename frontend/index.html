@@ -71,16 +71,7 @@
 
       <!-- 1. APŽVALGA -->
       <section id="tab-overview" class="tab-section space-y-6">
-        <div class="flex flex-wrap justify-between items-center gap-3">
-          <div>
-            <h2 class="text-2xl font-bold">7 dienų apžvalga</h2>
-            <p class="text-sm text-slate-500">Duomenys spartinami per Redis Cache (TTL 120s)</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <span id="cacheBadge" class="text-xs px-3 py-1.5 rounded-full font-mono font-semibold"></span>
-            <button onclick="loadAnalytics()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition">Atnaujinti</button>
-          </div>
-        </div>
+        <h2 class="text-2xl font-bold">7 dienų apžvalga</h2>
 
         <div id="statsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
@@ -250,6 +241,9 @@
         </div>
       </section>
 
-<script src="app.js"></script>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>
