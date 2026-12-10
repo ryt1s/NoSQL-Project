@@ -193,17 +193,50 @@ async function searchFood() {
   ).join("") : `<li class="text-slate-400 p-1">Nerasta</li>`;
 }
 
+function toggleNewFood() {
+  newFoodBox.classList.toggle("hidden");
+  selectedFoodBox.classList.add("hidden");
+  foodSearchResults.innerHTML = "";
+}
+
+async function createNewFood() {
+  const payload = {
+    name: nfName.value.trim(),
+    calories_per_100g: +nfKcal.value,
+    protein_per_100g: +nfProt.value || 0,
+    carbs_per_100g: +nfCarb.value || 0,
+    fat_per_100g: +nfFat.value || 0
+  };
+  if (!payload.name || payload.calories_per_100g <= 0) return notify("Įveskite pavadinimą ir kalorijas", false);
+
+  const res = await fetch(`${API}/food-items`, { method: "POST", headers: headers(), body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Nepavyko sukurti produkto", false);
+
+  nfName.value = ""; nfKcal.value = ""; nfProt.value = ""; nfCarb.value = ""; nfFat.value = "";
+  newFoodBox.classList.add("hidden");
+  notify("Produktas pridėtas!");
+  pickFood(data);
+}
+
 function pickFood(f) {
   selectedFood = f;
-  selectedFoodName.textContent = `${f.name} (${f.calories_per_100g} kcal/100g)`;
-  foodSearchResults.innerHTML = ""; // uždaro sąrašą
+  selectedFoodName.textContent = f.name;
+  selectedFoodMacros.textContent = `${f.calories_per_100g} kcal / 100 g · B: ${f.protein_per_100g ?? 0} g · A: ${f.carbs_per_100g ?? 0} g · R: ${f.fat_per_100g ?? 0} g`;
+  foodSearchResults.innerHTML = "";
+  newFoodBox.classList.add("hidden");
   selectedFoodBox.classList.remove("hidden");
   calcKcal();
 }
 
 function calcKcal() {
   if (!selectedFood) return;
-  calcCalories.textContent = Math.round((selectedFood.calories_per_100g * (+mealGrams.value || 0)) / 100);
+  const ratio = (+mealGrams.value || 0) / 100;
+  calcCalories.textContent = Math.round((selectedFood.calories_per_100g || 0) * ratio);
+  const p = ((selectedFood.protein_per_100g || 0) * ratio).toFixed(1);
+  const c = ((selectedFood.carbs_per_100g || 0) * ratio).toFixed(1);
+  const f = ((selectedFood.fat_per_100g || 0) * ratio).toFixed(1);
+  calcMacros.textContent = `Baltymai: ${p} g · Angliavandeniai: ${c} g · Riebalai: ${f} g`;
 }
 
 async function saveMeal() {
