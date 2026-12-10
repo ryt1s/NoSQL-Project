@@ -104,6 +104,7 @@ async function searchExercises() {
 function pickEx(ex) {
   selectedEx = ex;
   selectedExName.textContent = ex.name;
+  exSearchResults.innerHTML = ""; // uždaro sąrašą
   setsContainer.innerHTML = "";
   addSetRow();
   selectedExBox.classList.remove("hidden");
