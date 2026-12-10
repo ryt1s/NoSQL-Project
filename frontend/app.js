@@ -1,0 +1,235 @@
+const API = "http://localhost:8000";
+let token = localStorage.getItem("token");
+let chartInstance = null;
+let selectedEx = null, draftExList = [];
+let selectedFood = null;
+
+const headers = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${token}` });
+
+function notify(msg, ok = true) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = `fixed bottom-5 right-5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white z-50 ${ok ? "bg-emerald-600" : "bg-red-600"}`;
+  setTimeout(() => t.classList.add("hidden"), 3000);
+}
+
+function switchAuth(mode) {
+  loginForm.classList.toggle("hidden", mode !== "login");
+  regForm.classList.toggle("hidden", mode !== "register");
+  tabLoginBtn.className = mode === "login" ? "flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-indigo-600" : "flex-1 py-2 text-sm font-semibold rounded-lg text-slate-500";
+  tabRegBtn.className = mode === "register" ? "flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-indigo-600" : "flex-1 py-2 text-sm font-semibold rounded-lg text-slate-500";
+}
+
+function showTab(name) {
+  document.querySelectorAll(".tab-section").forEach(s => s.classList.add("hidden"));
+  document.getElementById(`tab-${name}`).classList.remove("hidden");
+  document.querySelectorAll(".nav-btn").forEach(b => {
+    const active = b.dataset.tab === name;
+    b.className = `nav-btn px-3 py-2 rounded-lg text-sm font-medium ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`;
+  });
+}
+
+async function login() {
+  const res = await fetch(`${API}/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: lEmail.value, password: lPass.value })
+  });
+  const data = await res.json();
+  if (!res.ok) return notify(data.detail || "Klaida jungiantis", false);
+  token = data.token;
+  localStorage.setItem("token", token);
+  localStorage.setItem("name", data.name);
+  initApp();
+}
+
+async function register() {
+  const res = await fetch(`${API}/auth/register`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: rName.value, email: rEmail.value, password: rPass.value, age: +rAge.value, height_cm: +rHeight.value })
+  });
+  const data = await res.json();
+  if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Registracijos klaida", false);
+  token = data.token;
+  localStorage.setItem("token", token);
+  localStorage.setItem("name", rName.value);
+  notify("Paskyra sukurta!");
+  initApp();
+}
+
+async function logout() {
+  await fetch(`${API}/auth/logout`, { method: "POST", headers: headers() });
+  localStorage.clear();
+  location.reload();
+}
+
+function initApp() {
+  if (!token) return;
+  authScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  userName.textContent = localStorage.getItem("name") || "";
+  loadAnalytics(); loadWorkouts(); loadMeals(); loadWeights(); loadGoals();
+}
+
+async function loadAnalytics() {
+  const res = await fetch(`${API}/analytics/summary`, { headers: headers() });
+  if (res.status === 401) return logout();
+  const { source, data } = await res.json();
+  cacheBadge.textContent = source === "redis_cache" ? "⚡ Redis Cache" : "🍃 MongoDB";
+  cacheBadge.className = `text-xs px-3 py-1.5 rounded-full font-mono font-semibold ${source === "redis_cache" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`;
+  statsGrid.innerHTML = [
+    ["Treniruotės (7 d.)", data.workouts_count, "text-indigo-600"],
+    ["Treniruočių min.", data.total_workout_minutes, "text-violet-600"],
+    ["Pakeltas tūris", `${data.total_volume_kg} kg`, "text-emerald-600"],
+    ["Kalorijos (7 d.)", `${data.total_calories_7d} kcal`, "text-amber-600"]
+  ].map(([k, v, c]) => `<div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100"><div class="text-xs text-slate-500 font-medium">${k}</div><div class="text-2xl font-extrabold mt-1 ${c}">${v}</div></div>`).join("");
+}
+
+// --- TRENIRUOTĖS ---
+async function searchExercises() {
+  if (!exSearch.value.trim()) return;
+  const res = await fetch(`${API}/search/exercises?q=${encodeURIComponent(exSearch.value)}`);
+  const items = await res.json();
+  exSearchResults.innerHTML = items.length ? items.map(i =>
+    `<li onclick='pickEx(${JSON.stringify(i)})' class="p-2 bg-slate-50 hover:bg-indigo-50 rounded-lg cursor-pointer flex justify-between"><b>${i.name}</b><span class="text-slate-400">${i.muscle_group}</span></li>`
+  ).join("") : `<li class="text-slate-400 p-1">Nerasta</li>`;
+}
+
+function pickEx(ex) {
+  selectedEx = ex;
+  selectedExName.textContent = ex.name;
+  selectedExBox.classList.remove("hidden");
+}
+
+function addExToWorkout() {
+  if (!selectedEx) return;
+  draftExList.push({ exercise_id: selectedEx.id, exercise_name: selectedEx.name, sets: [{ reps: +setReps.value, weight_kg: +setWeight.value }] });
+  draftExercises.innerHTML = draftExList.map(e => `<li class="p-2 bg-slate-100 rounded-lg">✓ <b>${e.exercise_name}</b> (${e.sets[0].reps} × ${e.sets[0].weight_kg} kg)</li>`).join("");
+  selectedExBox.classList.add("hidden");
+}
+
+async function saveWorkout() {
+  const res = await fetch(`${API}/workouts`, {
+    method: "POST", headers: headers(),
+    body: JSON.stringify({ title: wTitle.value, duration_min: +wMin.value, exercises: draftExList })
+  });
+  if (!res.ok) return notify("Patikrinkite laukus", false);
+  wTitle.value = ""; draftExList = []; draftExercises.innerHTML = "";
+  notify("Treniruotė išsaugota!");
+  loadWorkouts(); loadAnalytics();
+}
+
+async function loadWorkouts() {
+  const res = await fetch(`${API}/workouts`, { headers: headers() });
+  const items = await res.json();
+  workoutList.innerHTML = items.map(w => `
+    <li class="p-4 bg-slate-50 rounded-xl flex justify-between items-start">
+      <div>
+        <div class="font-semibold">${w.title} <span class="text-xs font-normal text-slate-500">· ${w.duration_min} min · ${w.date.slice(0,10)}</span></div>
+        <div class="text-xs text-slate-600 mt-1">${w.exercises.map(e => `${e.exercise_name} (${e.sets.length} ser.)`).join(", ") || "Be pratimų"}</div>
+      </div>
+      <button onclick="delWorkout('${w.id}')" class="text-xs text-red-500 hover:underline">Trinti</button>
+    </li>`).join("") || `<li class="text-sm text-slate-400">Treniruočių dar nėra</li>`;
+}
+
+async function delWorkout(id) {
+  await fetch(`${API}/workouts/${id}`, { method: "DELETE", headers: headers() });
+  loadWorkouts(); loadAnalytics();
+}
+
+// --- MITYBA ---
+async function searchFood() {
+  if (!foodSearch.value.trim()) return;
+  const res = await fetch(`${API}/search/food?q=${encodeURIComponent(foodSearch.value)}`);
+  const items = await res.json();
+  foodSearchResults.innerHTML = items.length ? items.map(f =>
+    `<li onclick='pickFood(${JSON.stringify(f)})' class="p-2 bg-slate-50 hover:bg-emerald-50 rounded-lg cursor-pointer flex justify-between"><b>${f.name}</b><span class="text-slate-500">${f.calories_per_100g} kcal/100g</span></li>`
+  ).join("") : `<li class="text-slate-400 p-1">Nerasta</li>`;
+}
+
+function pickFood(f) {
+  selectedFood = f;
+  selectedFoodName.textContent = `${f.name} (${f.calories_per_100g} kcal/100g)`;
+  selectedFoodBox.classList.remove("hidden");
+  calcKcal();
+}
+
+function calcKcal() {
+  if (!selectedFood) return;
+  calcCalories.textContent = Math.round((selectedFood.calories_per_100g * (+mealGrams.value || 0)) / 100);
+}
+
+async function saveMeal() {
+  if (!selectedFood) return;
+  const res = await fetch(`${API}/meals`, {
+    method: "POST", headers: headers(),
+    body: JSON.stringify({
+      food_id: selectedFood.id, food_name: selectedFood.name,
+      grams: +mealGrams.value, calories: +calcCalories.textContent, meal_type: mealType.value
+    })
+  });
+  if (!res.ok) return notify("Klaida įrašant maistą", false);
+  selectedFoodBox.classList.add("hidden");
+  notify("Maistas pridėtas!");
+  loadMeals(); loadAnalytics();
+}
+
+async function loadMeals() {
+  const res = await fetch(`${API}/meals`, { headers: headers() });
+  const items = await res.json();
+  mealList.innerHTML = items.map(m => `
+    <li class="p-3 bg-slate-50 rounded-xl flex justify-between items-center text-sm">
+      <div><b>${m.food_name}</b> <span class="text-xs text-slate-500">(${m.meal_type}, ${m.grams} g)</span></div>
+      <div class="flex items-center gap-3"><b class="text-amber-600">${m.calories} kcal</b><button onclick="delMeal('${m.id}')" class="text-xs text-red-500">Trinti</button></div>
+    </li>`).join("") || `<li class="text-sm text-slate-400">Įrašų dar nėra</li>`;
+}
+
+async function delMeal(id) {
+  await fetch(`${API}/meals/${id}`, { method: "DELETE", headers: headers() });
+  loadMeals(); loadAnalytics();
+}
+
+// --- SVORIS IR TIKSLAI ---
+async function loadWeights() {
+  const res = await fetch(`${API}/weights`, { headers: headers() });
+  const items = await res.json();
+  weightList.innerHTML = items.slice().reverse().map(w => `<li class="flex justify-between p-2.5 bg-slate-50 rounded-xl"><span>${w.date.slice(0,10)}</span><b>${w.weight_kg} kg</b></li>`).join("");
+  renderChart(items);
+}
+
+function renderChart(items) {
+  const ctx = document.getElementById("weightChart");
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: items.map(w => w.date.slice(0, 10)),
+      datasets: [{ label: "Svoris (kg)", data: items.map(w => w.weight_kg), borderColor: "#4f46e5", backgroundColor: "rgba(79,70,229,0.1)", fill: true, tension: 0.3 }]
+    },
+    options: { plugins: { legend: { display: false } } }
+  });
+}
+
+async function addWeight() {
+  const res = await fetch(`${API}/weights`, { method: "POST", headers: headers(), body: JSON.stringify({ weight_kg: +newWeight.value }) });
+  if (!res.ok) return notify("Svoris turi būti 20–300 kg", false);
+  newWeight.value = "";
+  notify("Svoris užregistruotas!");
+  loadWeights(); loadAnalytics();
+}
+
+async function loadGoals() {
+  const res = await fetch(`${API}/goals`, { headers: headers() });
+  const items = await res.json();
+  const labels = { weight: "Tikslinis svoris", workouts_per_week: "Treniruotės / sav.", daily_calories: "Dienos kalorijos" };
+  const html = items.map(g => `<li class="p-3 bg-slate-50 rounded-xl flex justify-between"><span>${labels[g.goal_type] || g.goal_type}</span><b class="text-indigo-600">${g.target_value}</b></li>`).join("");
+  goalList.innerHTML = html || `<li class="text-slate-400">Tikslų nėra</li>`;
+  overviewGoals.innerHTML = html || `<li class="text-slate-400">Tikslų nėra</li>`;
+}
+
+async function addGoal() {
+  const res = await fetch(`${API}/goals`, { method: "POST", headers: headers(), body: JSON.stringify({ goal_type: goalType.value, target_value: +goalVal.value }) });
+  if (!res.ok) return notify("Netinkama reikšmė", false);
+  goalVal.value = "";
+  notify("Tikslas pridėtas!");
+  loadGoals();
+}

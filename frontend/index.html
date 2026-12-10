@@ -2,196 +2,196 @@
 <html lang="lt">
 <head>
   <meta charset="UTF-8" />
-  <title>(Ne)mesk – Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>(Ne)mesk – Sporto ir Mitybos Platforma</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
-<body class="bg-slate-100 text-slate-800 p-6">
-  <div class="max-w-5xl mx-auto space-y-6">
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans">
 
-    <!-- Header -->
-    <div class="flex justify-between items-center bg-white p-4 rounded-xl shadow">
-      <h1 class="text-2xl font-bold text-indigo-600">(Ne)mesk</h1>
-      <div id="userBar" class="hidden items-center gap-3">
-        <span id="userName" class="font-medium"></span>
-        <button onclick="logout()" class="bg-red-500 text-white px-3 py-1 rounded text-sm">Atsijungti</button>
-      </div>
-    </div>
+  <!-- Toast pranešimas -->
+  <div id="toast" class="fixed bottom-5 right-5 hidden px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white z-50 transition-all"></div>
 
-    <!-- Login -->
-    <div id="loginBox" class="bg-white p-6 rounded-xl shadow max-w-md mx-auto space-y-3">
-      <h2 class="text-lg font-semibold">Prisijungimas (Redis sesija)</h2>
-      <input id="email" value="demo@nemesk.lt" class="w-full border p-2 rounded" placeholder="El. paštas" />
-      <input id="password" type="password" value="demo123" class="w-full border p-2 rounded" placeholder="Slaptažodis" />
-      <button onclick="login()" class="w-full bg-indigo-600 text-white py-2 rounded font-medium">Prisijungti</button>
-      <p id="loginErr" class="text-red-500 text-sm"></p>
-    </div>
-
-    <!-- Dashboard -->
-    <div id="app" class="hidden space-y-6">
-
-      <!-- Analitika (Redis Cache) -->
-      <div class="bg-white p-5 rounded-xl shadow space-y-3">
-        <div class="flex justify-between items-center">
-          <h2 class="text-lg font-semibold">7 d. Analitika</h2>
-          <div class="flex items-center gap-2">
-            <span id="cacheBadge" class="text-xs px-2 py-1 rounded font-mono bg-slate-200"></span>
-            <button onclick="loadAnalytics()" class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded text-sm">Atnaujinti</button>
-          </div>
-        </div>
-        <div id="statsGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center"></div>
+  <!-- AUTH EKRANAS -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-600 via-violet-600 to-slate-900">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-8 space-y-6">
+      <div class="text-center">
+        <h1 class="text-3xl font-extrabold text-indigo-600 tracking-tight">(Ne)mesk</h1>
+        <p class="text-slate-500 text-sm mt-1">Asmeninė sporto ir mitybos stebėjimo platforma</p>
       </div>
 
-      <!-- Paieška (Elasticsearch) -->
-      <div class="grid md:grid-cols-2 gap-6">
-        <div class="bg-white p-5 rounded-xl shadow space-y-3">
-          <h2 class="font-semibold">Pratimų paieška (Elasticsearch)</h2>
-          <div class="flex gap-2">
-            <input id="exQuery" placeholder="pvz. spaudimas, plank" class="flex-1 border p-2 rounded text-sm" />
-            <button onclick="search('exercises')" class="bg-indigo-600 text-white px-4 rounded text-sm">Ieškoti</button>
-          </div>
-          <ul id="exResults" class="text-sm space-y-1"></ul>
-        </div>
-
-        <div class="bg-white p-5 rounded-xl shadow space-y-3">
-          <h2 class="font-semibold">Maisto paieška (Elasticsearch)</h2>
-          <div class="flex gap-2">
-            <input id="foodQuery" placeholder="pvz. vistienos, banan" class="flex-1 border p-2 rounded text-sm" />
-            <button onclick="search('food')" class="bg-indigo-600 text-white px-4 rounded text-sm">Ieškoti</button>
-          </div>
-          <ul id="foodResults" class="text-sm space-y-1"></ul>
-        </div>
+      <div class="flex bg-slate-100 p-1 rounded-xl">
+        <button id="tabLoginBtn" onclick="switchAuth('login')" class="flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-indigo-600">Prisijungti</button>
+        <button id="tabRegBtn" onclick="switchAuth('register')" class="flex-1 py-2 text-sm font-semibold rounded-lg text-slate-500">Registruotis</button>
       </div>
 
-      <!-- Svoris ir Treniruotės (MongoDB CRUD) -->
-      <div class="grid md:grid-cols-2 gap-6">
-        <div class="bg-white p-5 rounded-xl shadow space-y-3">
-          <h2 class="font-semibold">Svorio istorija (MongoDB)</h2>
-          <div class="flex gap-2">
-            <input id="newWeight" type="number" step="0.1" placeholder="Svoris (kg)" class="flex-1 border p-2 rounded text-sm" />
-            <button onclick="addWeight()" class="bg-emerald-600 text-white px-4 rounded text-sm">Pridėti</button>
-          </div>
-          <ul id="weightList" class="text-sm space-y-1"></ul>
-        </div>
-
-        <div class="bg-white p-5 rounded-xl shadow space-y-3">
-          <h2 class="font-semibold">Treniruotės (MongoDB)</h2>
-          <div class="flex gap-2">
-            <input id="wTitle" placeholder="Pavadinimas" class="flex-1 border p-2 rounded text-sm" />
-            <input id="wMin" type="number" value="45" class="w-20 border p-2 rounded text-sm" placeholder="min" />
-            <button onclick="addWorkout()" class="bg-emerald-600 text-white px-4 rounded text-sm">Pridėti</button>
-          </div>
-          <ul id="workoutList" class="text-sm space-y-2"></ul>
-        </div>
+      <!-- Login forma -->
+      <div id="loginForm" class="space-y-3">
+        <input id="lEmail" type="email" value="demo@nemesk.lt" placeholder="El. paštas" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <input id="lPass" type="password" value="demo123" placeholder="Slaptažodis" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button onclick="login()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold transition">Prisijungti</button>
       </div>
 
+      <!-- Register forma -->
+      <div id="regForm" class="hidden space-y-3">
+        <input id="rName" placeholder="Vardas" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
+        <input id="rEmail" type="email" placeholder="El. paštas" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
+        <input id="rPass" type="password" placeholder="Slaptažodis (min. 6 simb.)" class="w-full border border-slate-200 p-3 rounded-xl text-sm" />
+        <div class="grid grid-cols-2 gap-3">
+          <input id="rAge" type="number" placeholder="Amžius" class="border border-slate-200 p-3 rounded-xl text-sm" />
+          <input id="rHeight" type="number" placeholder="Ūgis (cm)" class="border border-slate-200 p-3 rounded-xl text-sm" />
+        </div>
+        <button onclick="register()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold transition">Sukurti paskyrą</button>
+      </div>
     </div>
   </div>
 
-<script>
-const API = "http://localhost:8000";
-let token = localStorage.getItem("token");
+  <!-- PAGRINDINĖ APLIKACIJA -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <!-- Navbar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-6">
+          <span class="text-xl font-extrabold text-indigo-600">(Ne)mesk</span>
+          <nav class="hidden md:flex gap-1">
+            <button onclick="showTab('overview')" data-tab="overview" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium bg-indigo-50 text-indigo-700">Apžvalga</button>
+            <button onclick="showTab('workouts')" data-tab="workouts" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">Treniruotės</button>
+            <button onclick="showTab('meals')" data-tab="meals" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">Mityba</button>
+            <button onclick="showTab('progress')" data-tab="progress" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">Svoris ir Tikslai</button>
+          </nav>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="userName" class="text-sm font-medium text-slate-700"></span>
+          <button onclick="logout()" class="text-xs bg-slate-100 hover:bg-red-50 hover:text-red-600 px-3 py-2 rounded-lg font-medium transition">Atsijungti</button>
+        </div>
+      </div>
+    </header>
 
-const headers = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${token}` });
+    <main class="max-w-6xl w-full mx-auto p-4 md:p-6 flex-1 space-y-6">
 
-async function login() {
-  const res = await fetch(`${API}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.value, password: password.value })
-  });
-  if (!res.ok) return loginErr.textContent = "Neteisingi duomenys";
-  const data = await res.json();
-  token = data.token;
-  localStorage.setItem("token", token);
-  localStorage.setItem("name", data.name);
-  initApp();
-}
+      <!-- 1. APŽVALGA -->
+      <section id="tab-overview" class="tab-section space-y-6">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="text-2xl font-bold">7 dienų apžvalga</h2>
+            <p class="text-sm text-slate-500">Duomenys spartinami per Redis Cache (TTL 120s)</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="cacheBadge" class="text-xs px-3 py-1.5 rounded-full font-mono font-semibold"></span>
+            <button onclick="loadAnalytics()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition">Atnaujinti</button>
+          </div>
+        </div>
 
-async function logout() {
-  await fetch(`${API}/auth/logout`, { method: "POST", headers: headers() });
-  localStorage.clear();
-  location.reload();
-}
+        <div id="statsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
-function initApp() {
-  if (!token) return;
-  loginBox.classList.add("hidden");
-  app.classList.remove("hidden");
-  userBar.classList.replace("hidden", "flex");
-  userName.textContent = localStorage.getItem("name") || "";
-  loadAnalytics();
-  loadWeights();
-  loadWorkouts();
-}
+        <div class="grid lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+            <h3 class="font-semibold mb-4">Kūno svorio pokytis (kg)</h3>
+            <canvas id="weightChart" height="110"></canvas>
+          </div>
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-3">
+            <h3 class="font-semibold">Aktyvūs tikslai</h3>
+            <ul id="overviewGoals" class="space-y-2 text-sm"></ul>
+          </div>
+        </div>
+      </section>
 
-async function loadAnalytics() {
-  const res = await fetch(`${API}/analytics/summary`, { headers: headers() });
-  const { source, data } = await res.json();
-  cacheBadge.textContent = `Šaltinis: ${source}`;
-  cacheBadge.className = `text-xs px-2 py-1 rounded font-mono ${source === "redis_cache" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`;
-  statsGrid.innerHTML = [
-    ["Treniruotės", data.workouts_count],
-    ["Minutės", data.total_workout_minutes],
-    ["Tūris (kg)", data.total_volume_kg],
-    ["Svoris (kg)", `${data.latest_weight_kg ?? "-"} (${data.weight_change_kg > 0 ? "+" : ""}${data.weight_change_kg})`]
-  ].map(([k, v]) => `<div class="bg-slate-50 p-3 rounded"><div class="text-xs text-slate-500">${k}</div><div class="text-xl font-bold">${v}</div></div>`).join("");
-}
+      <!-- 2. TRENIRUOTĖS -->
+      <section id="tab-workouts" class="tab-section hidden grid lg:grid-cols-3 gap-6">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4 h-fit">
+          <h3 class="font-bold text-lg">Nauja treniruotė</h3>
+          <input id="wTitle" placeholder="Pavadinimas (pvz. Krūtinės diena)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+          <input id="wMin" type="number" value="45" placeholder="Trukmė (min.)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+          
+          <div class="border-t pt-3 space-y-2">
+            <label class="text-xs font-semibold text-slate-500 uppercase">Pridėti pratimą (Elasticsearch)</label>
+            <div class="flex gap-2">
+              <input id="exSearch" placeholder="Ieškoti (pvz. spaudimas)" class="flex-1 border border-slate-200 p-2 rounded-xl text-sm" />
+              <button onclick="searchExercises()" class="bg-slate-800 text-white px-3 rounded-xl text-xs font-medium">Ieškoti</button>
+            </div>
+            <ul id="exSearchResults" class="space-y-1 text-xs max-h-32 overflow-y-auto"></ul>
+          </div>
 
-async function search(type) {
-  const q = (type === "exercises" ? exQuery : foodQuery).value.trim();
-  if (!q) return;
-  const res = await fetch(`${API}/search/${type}?q=${encodeURIComponent(q)}`);
-  const items = await res.json();
-  const ul = type === "exercises" ? exResults : foodResults;
-  ul.innerHTML = items.length ? items.map(i =>
-    type === "exercises"
-      ? `<li class="p-2 bg-slate-50 rounded"><b>${i.name}</b> (${i.muscle_group}) – ${i.category}</li>`
-      : `<li class="p-2 bg-slate-50 rounded"><b>${i.name}</b> – ${i.calories_per_100g} kcal | B:${i.protein_per_100g} A:${i.carbs_per_100g} R:${i.fat_per_100g}</li>`
-  ).join("") : `<li class="text-slate-400">Nieko nerasta</li>`;
-}
+          <div id="selectedExBox" class="hidden bg-indigo-50 p-3 rounded-xl space-y-2 text-xs">
+            <div class="font-semibold text-indigo-800" id="selectedExName"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="setReps" type="number" value="10" placeholder="Pakartojimai" class="border p-1.5 rounded-lg bg-white" />
+              <input id="setWeight" type="number" value="60" placeholder="Svoris (kg)" class="border p-1.5 rounded-lg bg-white" />
+            </div>
+            <button onclick="addExToWorkout()" class="w-full bg-indigo-600 text-white py-1.5 rounded-lg font-medium">+ Pridėti į treniruotę</button>
+          </div>
 
-async function loadWeights() {
-  const res = await fetch(`${API}/weights`, { headers: headers() });
-  const items = await res.json();
-  weightList.innerHTML = items.map(w => `<li class="flex justify-between p-1.5 bg-slate-50 rounded"><span>${w.date.slice(0,10)}</span><b>${w.weight_kg} kg</b></li>`).join("");
-}
+          <ul id="draftExercises" class="text-xs space-y-1"></ul>
+          <button onclick="saveWorkout()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold text-sm transition">Išsaugoti treniruotę</button>
+        </div>
 
-async function addWeight() {
-  if (!newWeight.value) return;
-  await fetch(`${API}/weights`, { method: "POST", headers: headers(), body: JSON.stringify({ weight_kg: +newWeight.value }) });
-  newWeight.value = "";
-  loadWeights();
-  loadAnalytics(); // parodys, kad Redis cache išvalytas -> vėl mongodb
-}
+        <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+          <h3 class="font-bold text-lg">Treniruočių žurnalas (MongoDB)</h3>
+          <ul id="workoutList" class="space-y-3"></ul>
+        </div>
+      </section>
 
-async function loadWorkouts() {
-  const res = await fetch(`${API}/workouts`, { headers: headers() });
-  const items = await res.json();
-  workoutList.innerHTML = items.map(w => `
-    <li class="flex justify-between items-center p-2 bg-slate-50 rounded">
-      <div><b>${w.title}</b> (${w.duration_min} min.) · ${w.exercises.length} prat.</div>
-      <button onclick="delWorkout('${w.id}')" class="text-red-500 text-xs">Trinti</button>
-    </li>`).join("");
-}
+      <!-- 3. MITYBA -->
+      <section id="tab-meals" class="tab-section hidden grid lg:grid-cols-3 gap-6">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4 h-fit">
+          <h3 class="font-bold text-lg">Registruoti maistą</h3>
+          <div class="flex gap-2">
+            <input id="foodSearch" placeholder="Ieškoti (pvz. vistienos, banan)" class="flex-1 border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <button onclick="searchFood()" class="bg-slate-800 text-white px-3 rounded-xl text-xs font-medium">Ieškoti</button>
+          </div>
+          <ul id="foodSearchResults" class="space-y-1 text-xs max-h-40 overflow-y-auto"></ul>
 
-async function addWorkout() {
-  if (!wTitle.value) return;
-  await fetch(`${API}/workouts`, {
-    method: "POST", headers: headers(),
-    body: JSON.stringify({ title: wTitle.value, duration_min: +wMin.value || 45, exercises: [] })
-  });
-  wTitle.value = "";
-  loadWorkouts();
-  loadAnalytics();
-}
+          <div id="selectedFoodBox" class="hidden bg-emerald-50 p-4 rounded-xl space-y-3">
+            <div class="font-semibold text-emerald-900 text-sm" id="selectedFoodName"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="mealGrams" type="number" value="150" oninput="calcKcal()" placeholder="Gramai" class="border p-2 rounded-xl text-sm bg-white" />
+              <select id="mealType" class="border p-2 rounded-xl text-sm bg-white">
+                <option>Pusryčiai</option>
+                <option>Pietūs</option>
+                <option>Vakarienė</option>
+                <option>Užkandis</option>
+              </select>
+            </div>
+            <div class="text-xs text-emerald-800">Apskaičiuota: <b id="calcCalories">0</b> kcal</div>
+            <button onclick="saveMeal()" class="w-full bg-emerald-600 text-white py-2 rounded-xl font-semibold text-sm">Pridėti į dienoraštį</button>
+          </div>
+        </div>
 
-async function delWorkout(id) {
-  await fetch(`${API}/workouts/${id}`, { method: "DELETE", headers: headers() });
-  loadWorkouts();
-  loadAnalytics();
-}
+        <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+          <h3 class="font-bold text-lg">Mitybos dienoraštis</h3>
+          <ul id="mealList" class="space-y-2"></ul>
+        </div>
+      </section>
 
-initApp();
-</script>
+      <!-- 4. SVORIS IR TIKSLAI -->
+      <section id="tab-progress" class="tab-section hidden grid md:grid-cols-2 gap-6">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+          <h3 class="font-bold text-lg">Svorio registravimas</h3>
+          <div class="flex gap-2">
+            <input id="newWeight" type="number" step="0.1" placeholder="Svoris (20–300 kg)" class="flex-1 border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <button onclick="addWeight()" class="bg-indigo-600 text-white px-5 rounded-xl text-sm font-medium">Pridėti</button>
+          </div>
+          <ul id="weightList" class="space-y-2 text-sm"></ul>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+          <h3 class="font-bold text-lg">Tikslai</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="goalType" class="border border-slate-200 p-2.5 rounded-xl text-sm">
+              <option value="weight">Tikslinis svoris (kg)</option>
+              <option value="workouts_per_week">Treniruotės / sav.</option>
+              <option value="daily_calories">Dienos kalorijos</option>
+            </select>
+            <input id="goalVal" type="number" placeholder="Reikšmė" class="border border-slate-200 p-2.5 rounded-xl text-sm" />
+          </div>
+          <button onclick="addGoal()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">Pridėti tikslą</button>
+          <ul id="goalList" class="space-y-2 text-sm"></ul>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+<script src="app.js"></script>
 </body>
 </html>
