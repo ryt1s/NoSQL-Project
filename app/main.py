@@ -24,6 +24,36 @@ def to_oid(id_str: str) -> ObjectId:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Unikalus vartotojų el. paštas
+    await db.users.create_index(
+        "email",
+        unique=True
+    )
+
+    # Vartotojų treniruočių paieška pagal datą
+    await db.workouts.create_index([
+        ("user_id", 1),
+        ("date", -1)
+    ])
+
+    # Vartotojų maisto įrašų paieška pagal datą
+    await db.meal_logs.create_index([
+        ("user_id", 1),
+        ("date", -1)
+    ])
+
+    # Vartotojų svorio istorija pagal datą
+    await db.weight_logs.create_index([
+        ("user_id", 1),
+        ("date", 1)
+    ])
+
+    # Vartotojų tikslų paieška
+    await db.goals.create_index([
+        ("user_id", 1),
+        ("goal_type", 1)
+    ])
+
     yield
     await close_connections()
 
@@ -109,24 +139,59 @@ async def create_food(food: FoodItem, _: str = Depends(get_current_user_id)):
     return {"id": f_id, **food.model_dump()}
 
 @app.get("/search/exercises", tags=["Search (ES)"])
-async def search_exercises(q: str = Query(..., min_length=1)):
+async def search_exercises(
+    q: str = Query(..., min_length=1),
+    category: str = Query(None),
+    muscle_group: str = Query(None)
+):
+    filters = []
+
+    if category:
+        filters.append({"term": {"category.keyword": category}})
+
+    if muscle_group:
+        filters.append({"term": {"muscle_group.keyword": muscle_group}})
+
     res = await es_client.search(
         index="exercises",
+        size=20,
         query={
             "bool": {
                 "should": [
                     {"match_phrase_prefix": {"name": q}},
                     {"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
-                ]
+                ],
+                "minimum_should_match": 1,
+                "filter": filters
             }
         }
     )
-    return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
+
+    return [
+        {"id": hit["_id"], **hit["_source"]}
+        for hit in res["hits"]["hits"]
+    ]
+
 
 @app.get("/exercises", tags=["Exercises"])
-async def list_exercises():
-    docs = await db.exercises.find().to_list(100)
-    return [{"id": str(d["_id"]), **{k: v for k, v in d.items() if k != "_id"}} for d in docs]
+async def list_exercises(
+    category: str = Query(None),
+    muscle_group: str = Query(None)
+):
+    filters = {}
+
+    if category:
+        filters["category"] = category
+
+    if muscle_group:
+        filters["muscle_group"] = muscle_group
+
+    docs = await db.exercises.find(filters).to_list(100)
+
+    return [
+        {"id": str(d["_id"]), **{k: v for k, v in d.items() if k != "_id"}}
+        for d in docs
+    ]
 
 @app.get("/food-items", tags=["Food"])
 async def list_food_items():
