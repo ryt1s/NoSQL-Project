@@ -94,6 +94,7 @@ async function searchExercises() {
   const q = exSearch.value.trim();
   const url = q ? `${API}/search/exercises?q=${encodeURIComponent(q)}` : `${API}/exercises`;
   const res = await fetch(url);
+  if (!res.ok) { exSearchResults.innerHTML = `<li class="text-slate-400 p-1">Klaida</li>`; return; }
   const items = await res.json();
   exSearchResults.innerHTML = items.length ? items.map(i =>
     `<li onclick='pickEx(${JSON.stringify(i)})' class="p-2 bg-slate-50 hover:bg-indigo-50 rounded-lg cursor-pointer flex justify-between"><b>${i.name}</b><span class="text-slate-400">${i.muscle_group}</span></li>`

@@ -115,13 +115,18 @@ async def search_exercises(q: str = Query(..., min_length=1)):
         query={
             "bool": {
                 "should": [
-                    {"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category"], "type": "phrase_prefix"}},
-                    {"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category", "description"], "fuzziness": "AUTO"}}
+                    {"match_phrase_prefix": {"name": q}},
+                    {"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
                 ]
             }
         }
     )
     return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
+
+@app.get("/exercises", tags=["Exercises"])
+async def list_exercises():
+    docs = await db.exercises.find().to_list(100)
+    return [{"id": str(d["_id"]), **{k: v for k, v in d.items() if k != "_id"}} for d in docs]
 
 @app.get("/search/food", tags=["Search (ES)"])
 async def search_food(q: str = Query(..., min_length=1)):
