@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
@@ -27,7 +27,7 @@ class WorkoutExercise(BaseModel):
 class WorkoutCreate(BaseModel):
     title: str
     duration_min: int
-    date: datetime = Field(default_factory=datetime.utcnow)
+    date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     exercises: List[WorkoutExercise]
 
 class FoodItem(BaseModel):
@@ -43,11 +43,11 @@ class MealLogCreate(BaseModel):
     grams: float
     calories: float
     meal_type: str
-    date: datetime = Field(default_factory=datetime.utcnow)
+    date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class WeightLogCreate(BaseModel):
     weight_kg: float
-    date: datetime = Field(default_factory=datetime.utcnow)
+    date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class GoalCreate(BaseModel):
     goal_type: str

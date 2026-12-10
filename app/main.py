@@ -1,6 +1,6 @@
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +16,11 @@ from app.auth import (
     hash_password, verify_password, create_session,
     get_current_user_id, delete_session, security
 )
+
+def to_oid(id_str: str) -> ObjectId:
+    if not ObjectId.is_valid(id_str):
+        raise HTTPException(400, "Netinkamas ID formatas")
+    return ObjectId(id_str)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,7 +60,7 @@ async def register(user: UserCreate):
         raise HTTPException(400, "El. paštas jau užimtas")
     doc = user.model_dump(exclude={"password"})
     doc["password_hash"] = hash_password(user.password)
-    doc["created_at"] = datetime.utcnow()
+    doc["created_at"] = datetime.now(timezone.utc)
     res = await db.users.insert_one(doc)
     token = await create_session(str(res.inserted_id))
     return {"token": token, "user_id": str(res.inserted_id)}
@@ -75,7 +80,14 @@ async def logout(creds: HTTPAuthorizationCredentials = Depends(security)):
 
 @app.get("/auth/me", tags=["Auth"])
 async def me(user_id: str = Depends(get_current_user_id)):
-    user = await db.users.find_one({"_id": ObjectId(user_id)}, {"password_hash": 0})
+    user = await db.users.find_one(
+        {"_id": to_oid(user_id)},
+        {"password_hash": 0}
+    )
+
+    if not user:
+        raise HTTPException(404, "Vartotojas nerastas")
+
     return serialize(user)
 
 # --- PRATIMAI IR MAISTAS (MongoDB + ES indeksavimas) ---
@@ -127,7 +139,7 @@ async def get_workouts(user_id: str = Depends(get_current_user_id)):
 
 @app.delete("/workouts/{workout_id}", tags=["Workouts"])
 async def delete_workout(workout_id: str, user_id: str = Depends(get_current_user_id)):
-    res = await db.workouts.delete_one({"_id": ObjectId(workout_id), "user_id": user_id})
+    res = await db.workouts.delete_one({"_id": to_oid(workout_id), "user_id": user_id})
     if not res.deleted_count:
         raise HTTPException(404, "Treniruotė nerasta")
     await invalidate_analytics(user_id)
@@ -148,7 +160,7 @@ async def get_meals(user_id: str = Depends(get_current_user_id)):
 
 @app.delete("/meals/{meal_id}", tags=["Meals"])
 async def delete_meal(meal_id: str, user_id: str = Depends(get_current_user_id)):
-    res = await db.meal_logs.delete_one({"_id": ObjectId(meal_id), "user_id": user_id})
+    res = await db.meal_logs.delete_one({"_id": to_oid(meal_id), "user_id": user_id})
     if not res.deleted_count:
         raise HTTPException(404, "Įrašas nerastas")
     await invalidate_analytics(user_id)
@@ -186,7 +198,7 @@ async def get_analytics(user_id: str = Depends(get_current_user_id)):
     if cached:
         return {"source": "redis_cache", "data": json.loads(cached)}
 
-    week_ago = datetime.utcnow() - timedelta(days=7)
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
 
     # 1. Treniruočių agregacija (7 d.)
     workouts = [w async for w in db.workouts.find({"user_id": user_id, "date": {"$gte": week_ago}})]
