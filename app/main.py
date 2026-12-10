@@ -67,7 +67,8 @@ async def register(user: UserCreate):
 
 @app.post("/auth/login", tags=["Auth"])
 async def login(data: LoginData):
-    user = await db.users.find_one({"email": data.email})
+    email = data.email.strip().lower()
+    user = await db.users.find_one({"email": email})
     if not user or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(401, "Neteisingas el. paštas arba slaptažodis")
     token = await create_session(str(user["_id"]))

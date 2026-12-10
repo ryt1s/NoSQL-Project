@@ -1,23 +1,46 @@
 from datetime import datetime, timezone
 from typing import List, Optional, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
+import re
 
 class UserCreate(BaseModel):
-    name: str
-    email: str
-    password: str
-    age: int
-    height_cm: float
+    name: str = Field(..., min_length=1)
+    email: str = Field(..., min_length=5)
+    password: str = Field(..., min_length=6)
+    age: int = Field(..., ge=10, le=120)
+    height_cm: float = Field(..., ge=50, le=250)
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Vardas negali būti tuščias")
+        return v.strip()
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("Netinkamas el. pašto formatas")
+        return v
 
 class Exercise(BaseModel):
-    name: str
-    category: str
-    muscle_group: str
-    description: str
+    name: str = Field(..., min_length=1, max_length=100)
+    category: str = Field(..., min_length=1, max_length=50)
+    muscle_group: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("name", "category", "muscle_group", "description")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Laukas negali būti tuščias")
+        return v.strip()
 
 class WorkoutSet(BaseModel):
     reps: int = Field(..., gt=0, le=500)
-    weight_kg: float = Field(..., ge=0)
+    weight_kg: float = Field(..., ge=0, le=1000)
 
 class WorkoutExercise(BaseModel):
     exercise_id: str = Field(..., min_length=1)
@@ -111,6 +134,17 @@ class WeightLogCreate(BaseModel):
         return v
 
 class GoalCreate(BaseModel):
-    goal_type: str
-    target_value: float
+    goal_type: Literal["weight", "workouts_per_week", "daily_calories"]
+    target_value: float = Field(..., gt=0)
     deadline: Optional[datetime] = None
+
+    @field_validator("deadline")
+    @classmethod
+    def deadline_not_in_past(cls, v: Optional[datetime]) -> Optional[datetime]:
+        if v is None:
+            return v
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        if v < datetime.now(timezone.utc):
+            raise ValueError("Terminas negali būti praeityje")
+        return v
