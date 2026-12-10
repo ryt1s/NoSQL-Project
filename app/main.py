@@ -1,7 +1,21 @@
+import json
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from datetime import datetime, timedelta
+from bson import ObjectId
+from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel
+
 from app.db import db, redis_client, es_client, close_connections
+from app.models import (
+    UserCreate, Exercise, WorkoutCreate,
+    FoodItem, MealLogCreate, WeightLogCreate, GoalCreate
+)
+from app.auth import (
+    hash_password, verify_password, create_session,
+    get_current_user_id, delete_session, security
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -17,9 +31,189 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/health")
+def serialize(doc: dict) -> dict:
+    doc["id"] = str(doc.pop("_id"))
+    return doc
+
+async def invalidate_analytics(user_id: str):
+    await redis_client.delete(f"analytics:{user_id}")
+
+class LoginData(BaseModel):
+    email: str
+    password: str
+
+# --- HEALTH ---
+@app.get("/health", tags=["System"])
 async def health_check():
     await db.command("ping")
-    redis_ok = await redis_client.ping()
-    es_ok = await es_client.ping()
-    return {"mongo": True, "redis": redis_ok, "elasticsearch": es_ok}
+    return {"mongo": True, "redis": await redis_client.ping(), "elasticsearch": await es_client.ping()}
+
+# --- AUTH (MongoDB + Redis sesijos) ---
+@app.post("/auth/register", tags=["Auth"])
+async def register(user: UserCreate):
+    if await db.users.find_one({"email": user.email}):
+        raise HTTPException(400, "El. paštas jau užimtas")
+    doc = user.model_dump(exclude={"password"})
+    doc["password_hash"] = hash_password(user.password)
+    doc["created_at"] = datetime.utcnow()
+    res = await db.users.insert_one(doc)
+    token = await create_session(str(res.inserted_id))
+    return {"token": token, "user_id": str(res.inserted_id)}
+
+@app.post("/auth/login", tags=["Auth"])
+async def login(data: LoginData):
+    user = await db.users.find_one({"email": data.email})
+    if not user or not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(401, "Neteisingas el. paštas arba slaptažodis")
+    token = await create_session(str(user["_id"]))
+    return {"token": token, "name": user["name"], "user_id": str(user["_id"])}
+
+@app.post("/auth/logout", tags=["Auth"])
+async def logout(creds: HTTPAuthorizationCredentials = Depends(security)):
+    await delete_session(creds.credentials)
+    return {"message": "Atsijungta"}
+
+@app.get("/auth/me", tags=["Auth"])
+async def me(user_id: str = Depends(get_current_user_id)):
+    user = await db.users.find_one({"_id": ObjectId(user_id)}, {"password_hash": 0})
+    return serialize(user)
+
+# --- PRATIMAI IR MAISTAS (MongoDB + ES indeksavimas) ---
+@app.post("/exercises", tags=["Exercises & Food"])
+async def create_exercise(ex: Exercise, _: str = Depends(get_current_user_id)):
+    doc = ex.model_dump()
+    res = await db.exercises.insert_one(doc)
+    ex_id = str(res.inserted_id)
+    await es_client.index(index="exercises", id=ex_id, document=ex.model_dump())
+    return {"id": ex_id, **ex.model_dump()}
+
+@app.post("/food-items", tags=["Exercises & Food"])
+async def create_food(food: FoodItem, _: str = Depends(get_current_user_id)):
+    doc = food.model_dump()
+    res = await db.food_items.insert_one(doc)
+    f_id = str(res.inserted_id)
+    await es_client.index(index="food_items", id=f_id, document=food.model_dump())
+    return {"id": f_id, **food.model_dump()}
+
+# --- PAIEŠKA (Elasticsearch) ---
+@app.get("/search/exercises", tags=["Search (ES)"])
+async def search_exercises(q: str = Query(..., min_length=1)):
+    res = await es_client.search(
+        index="exercises",
+        query={"multi_match": {"query": q, "fields": ["name^2", "muscle_group", "category", "description"], "fuzziness": "AUTO"}}
+    )
+    return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
+
+@app.get("/search/food", tags=["Search (ES)"])
+async def search_food(q: str = Query(..., min_length=1)):
+    res = await es_client.search(
+        index="food_items",
+        query={"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
+    )
+    return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
+
+# --- TRENIRUOTĖS (CRUD) ---
+@app.post("/workouts", tags=["Workouts"])
+async def add_workout(w: WorkoutCreate, user_id: str = Depends(get_current_user_id)):
+    doc = {**w.model_dump(), "user_id": user_id}
+    res = await db.workouts.insert_one(doc)
+    await invalidate_analytics(user_id)
+    return {"id": str(res.inserted_id), **w.model_dump()}
+
+@app.get("/workouts", tags=["Workouts"])
+async def get_workouts(user_id: str = Depends(get_current_user_id)):
+    cursor = db.workouts.find({"user_id": user_id}).sort("date", -1)
+    return [serialize(d) async for d in cursor]
+
+@app.delete("/workouts/{workout_id}", tags=["Workouts"])
+async def delete_workout(workout_id: str, user_id: str = Depends(get_current_user_id)):
+    res = await db.workouts.delete_one({"_id": ObjectId(workout_id), "user_id": user_id})
+    if not res.deleted_count:
+        raise HTTPException(404, "Treniruotė nerasta")
+    await invalidate_analytics(user_id)
+    return {"deleted": True}
+
+# --- MITYBA (CRUD) ---
+@app.post("/meals", tags=["Meals"])
+async def add_meal(m: MealLogCreate, user_id: str = Depends(get_current_user_id)):
+    doc = {**m.model_dump(), "user_id": user_id}
+    res = await db.meal_logs.insert_one(doc)
+    await invalidate_analytics(user_id)
+    return {"id": str(res.inserted_id), **m.model_dump()}
+
+@app.get("/meals", tags=["Meals"])
+async def get_meals(user_id: str = Depends(get_current_user_id)):
+    cursor = db.meal_logs.find({"user_id": user_id}).sort("date", -1)
+    return [serialize(d) async for d in cursor]
+
+@app.delete("/meals/{meal_id}", tags=["Meals"])
+async def delete_meal(meal_id: str, user_id: str = Depends(get_current_user_id)):
+    res = await db.meal_logs.delete_one({"_id": ObjectId(meal_id), "user_id": user_id})
+    if not res.deleted_count:
+        raise HTTPException(404, "Įrašas nerastas")
+    await invalidate_analytics(user_id)
+    return {"deleted": True}
+
+# --- SVORIS IR TIKSLAI (CRUD) ---
+@app.post("/weights", tags=["Weight & Goals"])
+async def add_weight(w: WeightLogCreate, user_id: str = Depends(get_current_user_id)):
+    doc = {**w.model_dump(), "user_id": user_id}
+    res = await db.weight_logs.insert_one(doc)
+    await invalidate_analytics(user_id)
+    return {"id": str(res.inserted_id), **w.model_dump()}
+
+@app.get("/weights", tags=["Weight & Goals"])
+async def get_weights(user_id: str = Depends(get_current_user_id)):
+    cursor = db.weight_logs.find({"user_id": user_id}).sort("date", 1)
+    return [serialize(d) async for d in cursor]
+
+@app.post("/goals", tags=["Weight & Goals"])
+async def add_goal(g: GoalCreate, user_id: str = Depends(get_current_user_id)):
+    doc = {**g.model_dump(), "user_id": user_id}
+    res = await db.goals.insert_one(doc)
+    return {"id": str(res.inserted_id), **g.model_dump()}
+
+@app.get("/goals", tags=["Weight & Goals"])
+async def get_goals(user_id: str = Depends(get_current_user_id)):
+    cursor = db.goals.find({"user_id": user_id})
+    return [serialize(d) async for d in cursor]
+
+# --- ANALITIKA (Redis Cache) ---
+@app.get("/analytics/summary", tags=["Analytics (Redis Cache)"])
+async def get_analytics(user_id: str = Depends(get_current_user_id)):
+    cache_key = f"analytics:{user_id}"
+    cached = await redis_client.get(cache_key)
+    if cached:
+        return {"source": "redis_cache", "data": json.loads(cached)}
+
+    week_ago = datetime.utcnow() - timedelta(days=7)
+
+    # 1. Treniruočių agregacija (7 d.)
+    workouts = [w async for w in db.workouts.find({"user_id": user_id, "date": {"$gte": week_ago}})]
+    total_workouts = len(workouts)
+    total_minutes = sum(w.get("duration_min", 0) for w in workouts)
+    total_volume_kg = sum(
+        s["reps"] * s["weight_kg"]
+        for w in workouts for ex in w.get("exercises", []) for s in ex.get("sets", [])
+    )
+
+    # 2. Kalorijos (7 d.)
+    meals = [m async for m in db.meal_logs.find({"user_id": user_id, "date": {"$gte": week_ago}})]
+    total_calories = sum(m.get("calories", 0) for m in meals)
+
+    # 3. Svorio pokytis
+    weights = [w async for w in db.weight_logs.find({"user_id": user_id}).sort("date", 1)]
+    weight_change = round(weights[-1]["weight_kg"] - weights[0]["weight_kg"], 2) if len(weights) >= 2 else 0.0
+
+    result = {
+        "period_days": 7,
+        "workouts_count": total_workouts,
+        "total_workout_minutes": total_minutes,
+        "total_volume_kg": total_volume_kg,
+        "total_calories_7d": round(total_calories, 1),
+        "latest_weight_kg": weights[-1]["weight_kg"] if weights else None,
+        "weight_change_kg": weight_change,
+    }
+
+    await redis_client.setex(cache_key, 120, json.dumps(result))  # Cache 2 min.
+    return {"source": "mongodb", "data": result}
