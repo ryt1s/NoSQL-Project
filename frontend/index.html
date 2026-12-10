@@ -100,23 +100,38 @@
       <section id="tab-workouts" class="tab-section hidden grid lg:grid-cols-3 gap-6">
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4 h-fit">
           <h3 class="font-bold text-lg">Nauja treniruotė</h3>
-          <input id="wTitle" placeholder="Pavadinimas (pvz. Krūtinės diena)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="wMin" type="number" value="45" placeholder="Trukmė (min.)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          
+
+          <div class="space-y-1">
+            <label class="text-xs font-medium text-slate-600">Pavadinimas</label>
+            <input id="wTitle" placeholder="pvz. Krūtinės diena" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+          </div>
+
+          <div class="space-y-1">
+            <label class="text-xs font-medium text-slate-600">Trukmė (min.)</label>
+            <input id="wMin" type="number" placeholder="pvz. 45" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+          </div>
+
           <div class="border-t pt-3 space-y-2">
-            <label class="text-xs font-semibold text-slate-500 uppercase">Pridėti pratimą (Elasticsearch)</label>
-            <div class="flex gap-2">
-              <input id="exSearch" placeholder="Ieškoti (pvz. spaudimas)" class="flex-1 border border-slate-200 p-2 rounded-xl text-sm" />
-              <button onclick="searchExercises()" class="bg-slate-800 text-white px-3 rounded-xl text-xs font-medium">Ieškoti</button>
-            </div>
-            <ul id="exSearchResults" class="space-y-1 text-xs max-h-32 overflow-y-auto"></ul>
+            <label class="text-xs font-semibold text-slate-500 uppercase">Pridėti pratimą</label>
+            <input id="exSearch" oninput="searchExercises()" placeholder="Pradėkite rašyti (pvz. atsis...)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <ul id="exSearchResults" class="space-y-1 text-xs max-h-36 overflow-y-auto"></ul>
           </div>
 
           <div id="selectedExBox" class="hidden bg-indigo-50 p-3 rounded-xl space-y-2 text-xs">
             <div class="font-semibold text-indigo-800" id="selectedExName"></div>
-            <div class="grid grid-cols-2 gap-2">
-              <input id="setReps" type="number" value="10" placeholder="Pakartojimai" class="border p-1.5 rounded-lg bg-white" />
-              <input id="setWeight" type="number" value="60" placeholder="Svoris (kg)" class="border p-1.5 rounded-lg bg-white" />
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-600">Serijos</label>
+                <input id="setCount" type="number" placeholder="3" class="w-full border p-1.5 rounded-lg bg-white" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-600">Pakart.</label>
+                <input id="setReps" type="number" placeholder="10" class="w-full border p-1.5 rounded-lg bg-white" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-600">Svoris (kg)</label>
+                <input id="setWeight" type="number" placeholder="0" class="w-full border p-1.5 rounded-lg bg-white" />
+              </div>
             </div>
             <button onclick="addExToWorkout()" class="w-full bg-indigo-600 text-white py-1.5 rounded-lg font-medium">+ Pridėti į treniruotę</button>
           </div>
@@ -126,7 +141,7 @@
         </div>
 
         <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
-          <h3 class="font-bold text-lg">Treniruočių žurnalas (MongoDB)</h3>
+          <h3 class="font-bold text-lg">Treniruočių žurnalas</h3>
           <ul id="workoutList" class="space-y-3"></ul>
         </div>
       </section>

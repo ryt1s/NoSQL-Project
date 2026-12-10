@@ -91,8 +91,9 @@ async function loadAnalytics() {
 
 // --- TRENIRUOTĖS ---
 async function searchExercises() {
-  if (!exSearch.value.trim()) return;
-  const res = await fetch(`${API}/search/exercises?q=${encodeURIComponent(exSearch.value)}`);
+  const q = exSearch.value.trim();
+  if (!q) { exSearchResults.innerHTML = ""; return; }
+  const res = await fetch(`${API}/search/exercises?q=${encodeURIComponent(q)}`);
   const items = await res.json();
   exSearchResults.innerHTML = items.length ? items.map(i =>
     `<li onclick='pickEx(${JSON.stringify(i)})' class="p-2 bg-slate-50 hover:bg-indigo-50 rounded-lg cursor-pointer flex justify-between"><b>${i.name}</b><span class="text-slate-400">${i.muscle_group}</span></li>`
@@ -107,9 +108,21 @@ function pickEx(ex) {
 
 function addExToWorkout() {
   if (!selectedEx) return;
-  draftExList.push({ exercise_id: selectedEx.id, exercise_name: selectedEx.name, sets: [{ reps: +setReps.value, weight_kg: +setWeight.value }] });
-  draftExercises.innerHTML = draftExList.map(e => `<li class="p-2 bg-slate-100 rounded-lg">✓ <b>${e.exercise_name}</b> (${e.sets[0].reps} × ${e.sets[0].weight_kg} kg)</li>`).join("");
+  const count = Math.max(1, +setCount.value || 1);
+  const reps = +setReps.value;
+  const weight = +setWeight.value || 0;
+  if (!reps || reps <= 0) return notify("Įveskite pakartojimų skaičių", false);
+
+  const sets = Array.from({ length: count }, () => ({ reps, weight_kg: weight }));
+  draftExList.push({ exercise_id: selectedEx.id, exercise_name: selectedEx.name, sets });
+
+  draftExercises.innerHTML = draftExList.map(e =>
+    `<li class="p-2 bg-slate-100 rounded-lg">✓ <b>${e.exercise_name}</b> — ${e.sets.length} ser. × ${e.sets[0].reps} pak. (${e.sets[0].weight_kg} kg)</li>`
+  ).join("");
+
   selectedExBox.classList.add("hidden");
+  exSearch.value = ""; exSearchResults.innerHTML = "";
+  setCount.value = ""; setReps.value = ""; setWeight.value = "";
 }
 
 async function saveWorkout() {
@@ -127,10 +140,12 @@ async function loadWorkouts() {
   const res = await fetch(`${API}/workouts`, { headers: headers() });
   const items = await res.json();
   workoutList.innerHTML = items.map(w => `
-    <li class="p-4 bg-slate-50 rounded-xl flex justify-between items-start">
-      <div>
+    <li class="p-4 bg-slate-50 rounded-xl flex justify-between items-start gap-4">
+      <div class="space-y-1.5">
         <div class="font-semibold">${w.title} <span class="text-xs font-normal text-slate-500">· ${w.duration_min} min · ${w.date.slice(0,10)}</span></div>
-        <div class="text-xs text-slate-600 mt-1">${w.exercises.map(e => `${e.exercise_name} (${e.sets.length} ser.)`).join(", ") || "Be pratimų"}</div>
+        <div class="space-y-1 text-xs text-slate-600">
+          ${w.exercises.map(e => `<div>• <b>${e.exercise_name}</b> — ${e.sets.length} ser. × ${e.sets[0]?.reps ?? 0} pak. (${e.sets[0]?.weight_kg ?? 0} kg)</div>`).join("") || "<div>Be pratimų</div>"}
+        </div>
       </div>
       <button onclick="delWorkout('${w.id}')" class="text-xs text-red-500 hover:underline">Trinti</button>
     </li>`).join("") || `<li class="text-sm text-slate-400">Treniruočių dar nėra</li>`;
