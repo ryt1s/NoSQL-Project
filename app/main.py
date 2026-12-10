@@ -128,13 +128,27 @@ async def list_exercises():
     docs = await db.exercises.find().to_list(100)
     return [{"id": str(d["_id"]), **{k: v for k, v in d.items() if k != "_id"}} for d in docs]
 
+@app.get("/food-items", tags=["Food"])
+async def list_food_items():
+    docs = await db.food_items.find().to_list(100)
+    return [{"id": str(d["_id"]), **{k: v for k, v in d.items() if k != "_id"}} for d in docs]
+
 @app.get("/search/food", tags=["Search (ES)"])
 async def search_food(q: str = Query(..., min_length=1)):
     res = await es_client.search(
         index="food_items",
-        query={"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
+        query={
+            "bool": {
+                "should": [
+                    {"match_phrase_prefix": {"name": q}},
+                    {"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
+                ]
+            }
+        }
     )
     return [{"id": hit["_id"], **hit["_source"]} for hit in res["hits"]["hits"]]
+
+
 
 # --- TRENIRUOTĖS (CRUD) ---
 @app.post("/workouts", tags=["Workouts"])

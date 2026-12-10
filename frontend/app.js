@@ -183,8 +183,10 @@ async function delWorkout(id) {
 
 // --- MITYBA ---
 async function searchFood() {
-  if (!foodSearch.value.trim()) return;
-  const res = await fetch(`${API}/search/food?q=${encodeURIComponent(foodSearch.value)}`);
+  const q = foodSearch.value.trim();
+  const url = q ? `${API}/search/food?q=${encodeURIComponent(q)}` : `${API}/food-items`;
+  const res = await fetch(url);
+  if (!res.ok) { foodSearchResults.innerHTML = `<li class="text-slate-400 p-1">Klaida</li>`; return; }
   const items = await res.json();
   foodSearchResults.innerHTML = items.length ? items.map(f =>
     `<li onclick='pickFood(${JSON.stringify(f)})' class="p-2 bg-slate-50 hover:bg-emerald-50 rounded-lg cursor-pointer flex justify-between"><b>${f.name}</b><span class="text-slate-500">${f.calories_per_100g} kcal/100g</span></li>`
@@ -194,6 +196,7 @@ async function searchFood() {
 function pickFood(f) {
   selectedFood = f;
   selectedFoodName.textContent = `${f.name} (${f.calories_per_100g} kcal/100g)`;
+  foodSearchResults.innerHTML = ""; // uždaro sąrašą
   selectedFoodBox.classList.remove("hidden");
   calcKcal();
 }
@@ -224,11 +227,27 @@ async function loadMeals() {
   const today = new Date().toISOString().slice(0, 10);
   statsState.todayKcal = items.filter(m => m.date.slice(0, 10) === today).reduce((s, m) => s + m.calories, 0);
 
-  mealList.innerHTML = items.map(m => `
-    <li class="p-3 bg-slate-50 rounded-xl flex justify-between items-center text-sm">
-      <div><b>${m.food_name}</b> <span class="text-xs text-slate-500">(${m.meal_type}, ${m.grams} g)</span></div>
-      <div class="flex items-center gap-3"><b class="text-amber-600">${m.calories} kcal</b><button onclick="delMeal('${m.id}')" class="text-xs text-red-500">Trinti</button></div>
-    </li>`).join("") || `<li class="text-sm text-slate-400">Įrašų dar nėra</li>`;
+  const order = ["Pusryčiai", "Pietūs", "Vakarienė", "Užkandis"];
+  const grouped = {};
+  items.forEach(m => (grouped[m.meal_type] ||= []).push(m));
+
+  const keys = [...order.filter(k => grouped[k]), ...Object.keys(grouped).filter(k => !order.includes(k))];
+
+  mealList.innerHTML = keys.length ? keys.map(type => `
+    <li class="p-4 bg-slate-50 rounded-xl space-y-2">
+      <div class="font-bold text-sm text-slate-700">${type}</div>
+      <ol class="space-y-1.5 text-sm">
+        ${grouped[type].map((m, i) => `
+          <li class="flex justify-between items-center bg-white px-3 py-2 rounded-lg border border-slate-100">
+            <span><b class="text-slate-400 mr-1">${i + 1}.</b> <b>${m.food_name}</b> <span class="text-xs text-slate-500">(${m.grams} g)</span></span>
+            <div class="flex items-center gap-3">
+              <b class="text-amber-600 text-xs">${m.calories} kcal</b>
+              <button onclick="delMeal('${m.id}')" class="text-xs text-red-500 hover:underline">Trinti</button>
+            </div>
+          </li>`).join("")}
+      </ol>
+    </li>`).join("") : `<li class="text-sm text-slate-400">Įrašų dar nėra</li>`;
+
   loadGoals();
 }
 
