@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class UserCreate(BaseModel):
     name: str
@@ -46,8 +46,17 @@ class MealLogCreate(BaseModel):
     date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class WeightLogCreate(BaseModel):
-    weight_kg: float
+    weight_kg: float = Field(..., gt=0, le=300)
     date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("date")
+    @classmethod
+    def date_not_in_future(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        if v > datetime.now(timezone.utc):
+            raise ValueError("Data negali būti ateityje")
+        return v
 
 class GoalCreate(BaseModel):
     goal_type: str
