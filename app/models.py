@@ -121,7 +121,7 @@ class MealLogCreate(BaseModel):
         return v
 
 class WeightLogCreate(BaseModel):
-    weight_kg: float = Field(..., gt=0, le=300)
+    weight_kg: float = Field(..., ge=20, le=300)
     date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @field_validator("date")
