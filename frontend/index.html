@@ -176,17 +176,15 @@
 
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
           <h3 class="font-bold text-lg">Tikslai</h3>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-3 gap-2">
             <select id="goalType" class="border border-slate-200 p-2.5 rounded-xl text-sm">
               <option value="weight">Tikslinis svoris (kg)</option>
               <option value="workouts_per_week">Treniruotės / sav.</option>
               <option value="daily_calories">Dienos kalorijos</option>
             </select>
             <input id="goalVal" type="number" placeholder="Reikšmė" class="border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="goalDeadline" type="date" class="border border-slate-200 p-2.5 rounded-xl text-sm" />
           </div>
-          <button onclick="addGoal()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">Pridėti tikslą</button>
-          <ul id="goalList" class="space-y-2 text-sm"></ul>
-        </div>
       </section>
 
     </main>

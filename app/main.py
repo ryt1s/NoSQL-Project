@@ -191,8 +191,19 @@ async def get_weights(user_id: str = Depends(get_current_user_id)):
     cursor = db.weight_logs.find({"user_id": user_id}).sort("date", 1)
     return [serialize(d) async for d in cursor]
 
-@app.post("/goals", tags=["Weight & Goals"])
+@app.post("/goals", tags=["Goals"])
 async def add_goal(g: GoalCreate, user_id: str = Depends(get_current_user_id)):
+    if g.deadline:
+        day_start = g.deadline.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = g.deadline.replace(hour=23, minute=59, second=59, microsecond=999999)
+        exists = await db.goals.find_one({
+            "user_id": user_id,
+            "goal_type": g.goal_type,
+            "deadline": {"$gte": day_start, "$lte": day_end}
+        })
+        if exists:
+            raise HTTPException(400, "Tokio tipo tikslas šiai datai jau egzistuoja")
+
     doc = {**g.model_dump(), "user_id": user_id}
     res = await db.goals.insert_one(doc)
     return {"id": str(res.inserted_id), **g.model_dump()}
