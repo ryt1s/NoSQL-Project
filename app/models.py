@@ -43,6 +43,7 @@ class WorkoutSet(BaseModel):
 class WorkoutExercise(BaseModel):
     exercise_id: str = Field(..., min_length=1)
     exercise_name: str = Field(..., min_length=1)
+    muscle_group: Optional[str] = None
     sets: List[WorkoutSet] = Field(..., min_length=1)
 
     @field_validator("exercise_id", "exercise_name")
