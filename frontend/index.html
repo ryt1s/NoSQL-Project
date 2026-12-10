@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <title>(Ne)mesk – Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 p-6">
+  <div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <div class="flex justify-between items-center bg-white p-4 rounded-xl shadow">
+      <h1 class="text-2xl font-bold text-indigo-600">(Ne)mesk</h1>
+      <div id="userBar" class="hidden items-center gap-3">
+        <span id="userName" class="font-medium"></span>
+        <button onclick="logout()" class="bg-red-500 text-white px-3 py-1 rounded text-sm">Atsijungti</button>
+      </div>
+    </div>
+
+    <!-- Login -->
+    <div id="loginBox" class="bg-white p-6 rounded-xl shadow max-w-md mx-auto space-y-3">
+      <h2 class="text-lg font-semibold">Prisijungimas (Redis sesija)</h2>
+      <input id="email" value="demo@nemesk.lt" class="w-full border p-2 rounded" placeholder="El. paštas" />
+      <input id="password" type="password" value="demo123" class="w-full border p-2 rounded" placeholder="Slaptažodis" />
+      <button onclick="login()" class="w-full bg-indigo-600 text-white py-2 rounded font-medium">Prisijungti</button>
+      <p id="loginErr" class="text-red-500 text-sm"></p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="app" class="hidden space-y-6">
+
+      <!-- Analitika (Redis Cache) -->
+      <div class="bg-white p-5 rounded-xl shadow space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="text-lg font-semibold">7 d. Analitika</h2>
+          <div class="flex items-center gap-2">
+            <span id="cacheBadge" class="text-xs px-2 py-1 rounded font-mono bg-slate-200"></span>
+            <button onclick="loadAnalytics()" class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded text-sm">Atnaujinti</button>
+          </div>
+        </div>
+        <div id="statsGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center"></div>
+      </div>
+
+      <!-- Paieška (Elasticsearch) -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl shadow space-y-3">
+          <h2 class="font-semibold">Pratimų paieška (Elasticsearch)</h2>
+          <div class="flex gap-2">
+            <input id="exQuery" placeholder="pvz. spaudimas, plank" class="flex-1 border p-2 rounded text-sm" />
+            <button onclick="search('exercises')" class="bg-indigo-600 text-white px-4 rounded text-sm">Ieškoti</button>
+          </div>
+          <ul id="exResults" class="text-sm space-y-1"></ul>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow space-y-3">
+          <h2 class="font-semibold">Maisto paieška (Elasticsearch)</h2>
+          <div class="flex gap-2">
+            <input id="foodQuery" placeholder="pvz. vistienos, banan" class="flex-1 border p-2 rounded text-sm" />
+            <button onclick="search('food')" class="bg-indigo-600 text-white px-4 rounded text-sm">Ieškoti</button>
+          </div>
+          <ul id="foodResults" class="text-sm space-y-1"></ul>
+        </div>
+      </div>
+
+      <!-- Svoris ir Treniruotės (MongoDB CRUD) -->
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl shadow space-y-3">
+          <h2 class="font-semibold">Svorio istorija (MongoDB)</h2>
+          <div class="flex gap-2">
+            <input id="newWeight" type="number" step="0.1" placeholder="Svoris (kg)" class="flex-1 border p-2 rounded text-sm" />
+            <button onclick="addWeight()" class="bg-emerald-600 text-white px-4 rounded text-sm">Pridėti</button>
+          </div>
+          <ul id="weightList" class="text-sm space-y-1"></ul>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow space-y-3">
+          <h2 class="font-semibold">Treniruotės (MongoDB)</h2>
+          <div class="flex gap-2">
+            <input id="wTitle" placeholder="Pavadinimas" class="flex-1 border p-2 rounded text-sm" />
+            <input id="wMin" type="number" value="45" class="w-20 border p-2 rounded text-sm" placeholder="min" />
+            <button onclick="addWorkout()" class="bg-emerald-600 text-white px-4 rounded text-sm">Pridėti</button>
+          </div>
+          <ul id="workoutList" class="text-sm space-y-2"></ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+const API = "http://localhost:8000";
+let token = localStorage.getItem("token");
+
+const headers = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${token}` });
+
+async function login() {
+  const res = await fetch(`${API}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.value, password: password.value })
+  });
+  if (!res.ok) return loginErr.textContent = "Neteisingi duomenys";
+  const data = await res.json();
+  token = data.token;
+  localStorage.setItem("token", token);
+  localStorage.setItem("name", data.name);
+  initApp();
+}
+
+async function logout() {
+  await fetch(`${API}/auth/logout`, { method: "POST", headers: headers() });
+  localStorage.clear();
+  location.reload();
+}
+
+function initApp() {
+  if (!token) return;
+  loginBox.classList.add("hidden");
+  app.classList.remove("hidden");
+  userBar.classList.replace("hidden", "flex");
+  userName.textContent = localStorage.getItem("name") || "";
+  loadAnalytics();
+  loadWeights();
+  loadWorkouts();
+}
+
+async function loadAnalytics() {
+  const res = await fetch(`${API}/analytics/summary`, { headers: headers() });
+  const { source, data } = await res.json();
+  cacheBadge.textContent = `Šaltinis: ${source}`;
+  cacheBadge.className = `text-xs px-2 py-1 rounded font-mono ${source === "redis_cache" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`;
+  statsGrid.innerHTML = [
+    ["Treniruotės", data.workouts_count],
+    ["Minutės", data.total_workout_minutes],
+    ["Tūris (kg)", data.total_volume_kg],
+    ["Svoris (kg)", `${data.latest_weight_kg ?? "-"} (${data.weight_change_kg > 0 ? "+" : ""}${data.weight_change_kg})`]
+  ].map(([k, v]) => `<div class="bg-slate-50 p-3 rounded"><div class="text-xs text-slate-500">${k}</div><div class="text-xl font-bold">${v}</div></div>`).join("");
+}
+
+async function search(type) {
+  const q = (type === "exercises" ? exQuery : foodQuery).value.trim();
+  if (!q) return;
+  const res = await fetch(`${API}/search/${type}?q=${encodeURIComponent(q)}`);
+  const items = await res.json();
+  const ul = type === "exercises" ? exResults : foodResults;
+  ul.innerHTML = items.length ? items.map(i =>
+    type === "exercises"
+      ? `<li class="p-2 bg-slate-50 rounded"><b>${i.name}</b> (${i.muscle_group}) – ${i.category}</li>`
+      : `<li class="p-2 bg-slate-50 rounded"><b>${i.name}</b> – ${i.calories_per_100g} kcal | B:${i.protein_per_100g} A:${i.carbs_per_100g} R:${i.fat_per_100g}</li>`
+  ).join("") : `<li class="text-slate-400">Nieko nerasta</li>`;
+}
+
+async function loadWeights() {
+  const res = await fetch(`${API}/weights`, { headers: headers() });
+  const items = await res.json();
+  weightList.innerHTML = items.map(w => `<li class="flex justify-between p-1.5 bg-slate-50 rounded"><span>${w.date.slice(0,10)}</span><b>${w.weight_kg} kg</b></li>`).join("");
+}
+
+async function addWeight() {
+  if (!newWeight.value) return;
+  await fetch(`${API}/weights`, { method: "POST", headers: headers(), body: JSON.stringify({ weight_kg: +newWeight.value }) });
+  newWeight.value = "";
+  loadWeights();
+  loadAnalytics(); // parodys, kad Redis cache išvalytas -> vėl mongodb
+}
+
+async function loadWorkouts() {
+  const res = await fetch(`${API}/workouts`, { headers: headers() });
+  const items = await res.json();
+  workoutList.innerHTML = items.map(w => `
+    <li class="flex justify-between items-center p-2 bg-slate-50 rounded">
+      <div><b>${w.title}</b> (${w.duration_min} min.) · ${w.exercises.length} prat.</div>
+      <button onclick="delWorkout('${w.id}')" class="text-red-500 text-xs">Trinti</button>
+    </li>`).join("");
+}
+
+async function addWorkout() {
+  if (!wTitle.value) return;
+  await fetch(`${API}/workouts`, {
+    method: "POST", headers: headers(),
+    body: JSON.stringify({ title: wTitle.value, duration_min: +wMin.value || 45, exercises: [] })
+  });
+  wTitle.value = "";
+  loadWorkouts();
+  loadAnalytics();
+}
+
+async function delWorkout(id) {
+  await fetch(`${API}/workouts/${id}`, { method: "DELETE", headers: headers() });
+  loadWorkouts();
+  loadAnalytics();
+}
+
+initApp();
+</script>
+</body>
+</html>
