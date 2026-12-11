@@ -30,7 +30,7 @@ async def weekly(weeks: int = 8, me: str = Depends(get_current_user_id)):
                 "volume": {"$sum": {"$multiply": ["$exercises.sets.reps", "$exercises.sets.weight_kg"]}}}},
             {"$group": {"_id": "$_id.week", "workouts": {"$sum": 1}, "minutes": {"$sum": "$_id.min"},
                         "volume_kg": {"$sum": "$volume"}}},
-            {"$sort": {"_id": 1}},
+            {"$sort": {"_id": -1}},
         ])
         return [{"week": r["_id"], "workouts": r["workouts"], "minutes": r["minutes"],
                  "volume_kg": round(r["volume_kg"], 1)} async for r in rows]
@@ -85,12 +85,16 @@ async def popular_classes(_: str = Depends(get_current_user_id)):
 
 
 @router.get("/active-users")
-async def active_users(days: int = 30, _: str = Depends(get_current_user_id)):
-    """Aktyviausi vartotojai pagal treniruočių skaičių."""
+async def active_users(days: int = 30, me: str = Depends(get_current_user_id)):
+    """Aktyviausi mano sekami vartotojai pagal treniruočių skaičių."""
     async def compute():
+        followed_ids = [f["followed_id"] async for f in db.follows.find({"follower_id": me})]
+        if not followed_ids:
+            return []
+
         since = datetime.now(timezone.utc) - timedelta(days=days)
         rows = [r async for r in db.workouts.aggregate([
-            {"$match": {"date": {"$gte": since}}},
+            {"$match": {"user_id": {"$in": followed_ids}, "date": {"$gte": since}}},
             {"$group": {"_id": "$user_id", "workouts": {"$sum": 1}, "minutes": {"$sum": "$duration_min"}}},
             {"$sort": {"workouts": -1}}, {"$limit": 10},
         ])]
@@ -98,23 +102,41 @@ async def active_users(days: int = 30, _: str = Depends(get_current_user_id)):
             {"_id": {"$in": [to_oid(r["_id"]) for r in rows]}}, {"name": 1})}
         return [{"user": users.get(r["_id"], "?"), "workouts": r["workouts"], "minutes": r["minutes"]} for r in rows]
 
-    key = "stats:global:active-users" if days == 30 else f"stats:global:active-users:{days}"
-    return await cached(key, 120, compute)
+    return await cached(f"stats:{me}:active-users:{days}", 120, compute)
 
 
 @router.get("/top-workouts")
-async def top_workouts(_: str = Depends(get_current_user_id)):
-    """Daugiausia patiktukų surinkusios treniruotės."""
+async def top_workouts(me: str = Depends(get_current_user_id)):
+    """Daugiausia patiktukų surinkusios sekamų vartotojų treniruotės."""
     async def compute():
-        rows = [r async for r in db.likes.aggregate([
-            {"$match": {"target_type": "workout"}},
-            {"$group": {"_id": "$target_id", "likes": {"$sum": 1}}},
-            {"$sort": {"likes": -1}}, {"$limit": 5},
+        followed_ids = [f["followed_id"] async for f in db.follows.find({"follower_id": me})]
+        if not followed_ids:
+            return []
+
+        rows = [w async for w in db.workouts.aggregate([
+            {"$match": {"user_id": {"$in": followed_ids}}},
+            {"$lookup": {
+                "from": "likes",
+                "let": {"workout_id": {"$toString": "$_id"}},
+                "pipeline": [
+                    {"$match": {"$expr": {"$and": [
+                        {"$eq": ["$target_type", "workout"]},
+                        {"$eq": ["$target_id", "$$workout_id"]},
+                    ]}}},
+                    {"$count": "count"},
+                ],
+                "as": "like_counts",
+            }},
+            {"$set": {"likes": {"$ifNull": [{"$arrayElemAt": ["$like_counts.count", 0]}, 0]}}},
+            {"$match": {"likes": {"$gt": 0}}},
+            {"$sort": {"likes": -1, "date": -1}},
+            {"$limit": 5},
+            {"$project": {"title": 1, "user_id": 1, "likes": 1}},
         ])]
-        workouts = {str(w["_id"]): w async for w in db.workouts.find({"_id": {"$in": [to_oid(r["_id"]) for r in rows]}})}
+        workouts = {str(w["_id"]): w for w in rows}
         authors = {str(u["_id"]): u["name"] async for u in db.users.find(
             {"_id": {"$in": [to_oid(w["user_id"]) for w in workouts.values()]}}, {"name": 1})}
-        return [{"title": workouts[r["_id"]]["title"], "author": authors.get(workouts[r["_id"]]["user_id"], "?"),
-                 "likes": r["likes"]} for r in rows if r["_id"] in workouts]
+        return [{"title": w["title"], "author": authors.get(w["user_id"], "?"), "likes": w["likes"]}
+                for w in rows]
 
-    return await cached("stats:global:top-workouts", 120, compute)
+    return await cached(f"stats:{me}:top-workouts", 120, compute)

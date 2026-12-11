@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
-from app.db import redis_client
+from app.db import db, redis_client
 
 
 def to_oid(id_str: str) -> ObjectId:
@@ -40,3 +40,12 @@ async def invalidate_user_stats(user_id: str):
     async for key in redis_client.scan_iter(f"stats:{user_id}:*"):
         await redis_client.delete(key)
     await redis_client.delete("stats:global:top-workouts", "stats:global:active-users")
+
+
+async def invalidate_followers_stats(user_id: str):
+    follower_ids = [f["follower_id"] async for f in db.follows.find({"followed_id": user_id})]
+    keys = [f"stats:{follower_id}:top-workouts" for follower_id in follower_ids]
+    for follower_id in follower_ids:
+        keys.extend([key async for key in redis_client.scan_iter(f"stats:{follower_id}:active-users:*")])
+    if keys:
+        await redis_client.delete(*keys)

@@ -1,6 +1,7 @@
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from bson import ObjectId
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,7 +19,7 @@ from app.auth import (
 )
 
 from app.routers import social, gyms, stats, search as search_router
-from app.utils import invalidate_user_stats
+from app.utils import invalidate_followers_stats, invalidate_user_stats
 
 def to_oid(id_str: str) -> ObjectId:
     if not ObjectId.is_valid(id_str):
@@ -85,14 +86,15 @@ async def health_check():
 async def register(user: UserCreate):
     if await db.users.find_one({"email": user.email}):
         raise HTTPException(400, "El. paštas jau užimtas")
-    doc = user.model_dump(exclude={"password"})
+    doc = {"name": user.full_name, "email": user.email}
+    doc["role"] = "user"
     doc["password_hash"] = hash_password(user.password)
     doc["created_at"] = datetime.now(timezone.utc)
     res = await db.users.insert_one(doc)
     await es_client.index(
     index="users",
     id=str(res.inserted_id),
-    document={"name": user.name}
+    document={"name": user.full_name}
     )
     token = await create_session(str(res.inserted_id))
     return {"token": token, "user_id": str(res.inserted_id)}
@@ -142,7 +144,7 @@ async def create_food(food: FoodItem, _: str = Depends(get_current_user_id)):
 
 @app.get("/search/exercises", tags=["Search (ES)"])
 async def search_exercises(
-    q: str = Query(..., min_length=1),
+    q: Optional[str] = None,
     category: str = Query(None),
     muscle_group: str = Query(None)
 ):
@@ -154,16 +156,22 @@ async def search_exercises(
     if muscle_group:
         filters.append({"term": {"muscle_group.keyword": muscle_group}})
 
+    must = ([{
+        "bool": {
+            "should": [
+                {"match_phrase_prefix": {"name": q}},
+                {"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
+            ],
+            "minimum_should_match": 1
+        }
+    }] if q else [{"match_all": {}}])
+
     res = await es_client.search(
         index="exercises",
         size=20,
         query={
             "bool": {
-                "should": [
-                    {"match_phrase_prefix": {"name": q}},
-                    {"match": {"name": {"query": q, "fuzziness": "AUTO"}}}
-                ],
-                "minimum_should_match": 1,
+                "must": must,
                 "filter": filters
             }
         }
@@ -230,6 +238,7 @@ async def add_workout(w: WorkoutCreate, user_id: str = Depends(get_current_user_
     doc = {**w.model_dump(), "user_id": user_id}
     res = await db.workouts.insert_one(doc)
     await invalidate_analytics(user_id)
+    await invalidate_followers_stats(user_id)
     return {"id": str(res.inserted_id), **w.model_dump()}
 
 @app.get("/workouts", tags=["Workouts"])
@@ -251,6 +260,7 @@ async def delete_workout(workout_id: str, user_id: str = Depends(get_current_use
     await db.comments.delete_many({"target_id": workout_id})
 
     await invalidate_analytics(user_id)
+    await invalidate_followers_stats(user_id)
 
     return {"deleted": True}
 

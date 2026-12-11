@@ -43,15 +43,19 @@
       <div id="regForm" class="hidden space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">Vardas</label>
-          <input id="rName" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="rFirstName" maxlength="40" required placeholder="Vardas" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Pavardė</label>
+          <input id="rLastName" maxlength="40" required placeholder="Pavardė" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">El. paštas</label>
-          <input id="rEmail" type="email" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="rEmail" type="email" maxlength="254" required class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">Slaptažodis (min. 6 simb.)</label>
-          <input id="rPass" type="password" class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="rPass" type="password" minlength="6" maxlength="72" required class="w-full border border-slate-200 p-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
         <button onclick="register()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold transition">Sukurti paskyrą</button>
       </div>
@@ -115,7 +119,7 @@
 
           <div class="space-y-1">
             <label class="text-xs font-medium text-slate-600">Trukmė (min.)</label>
-            <input id="wMin" type="number" placeholder="pvz. 45" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="wMin" type="text" inputmode="decimal" maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?" placeholder="0.01–300 min." class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
           </div>
 
           <div class="border-t pt-3 space-y-2">
@@ -153,7 +157,7 @@
             <div class="flex justify-between items-center">
                 <span class="font-semibold text-indigo-800" id="selectedExName"></span>
                 <button onclick="addSetRow()" class="text-indigo-600 font-semibold hover:underline">
-                    + Pridėti seriją
+                    + Pridėti seriją (iki 10)
                 </button>
             </div>
 
@@ -241,7 +245,7 @@
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
           <h3 class="font-bold text-lg">Svorio registravimas</h3>
           <div class="flex gap-2">
-            <input id="newWeight" type="number" step="0.1" placeholder="Svoris (20–300 kg)" class="flex-1 border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="newWeight" type="number" min="20" max="300" step="0.1" placeholder="Svoris (20–300 kg)" class="flex-1 border border-slate-200 p-2.5 rounded-xl text-sm" />
             <button onclick="addWeight()" class="bg-indigo-600 text-white px-5 rounded-xl text-sm font-medium">Pridėti</button>
           </div>
           <ul id="weightList" class="space-y-2 text-sm"></ul>
@@ -261,7 +265,7 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-xs text-slate-500 mb-1">Reikšmė</label>
-                <input id="goalVal" type="number" placeholder="pvz. 80" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+                <input id="goalVal" type="number" min="20" max="300" step="0.1" placeholder="20–300 kg" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
               </div>
               <div id="goalDeadlineWrap">
                 <label class="block text-xs text-slate-500 mb-1">Terminas</label>
@@ -282,6 +286,7 @@
             <input id="userQ" placeholder="Vardas..." onkeydown="if(event.key==='Enter')searchUsers()" class="flex-1 border border-slate-200 p-2.5 rounded-xl text-sm" />
             <button onclick="searchUsers()" class="bg-indigo-600 text-white px-4 rounded-xl text-sm font-medium">Ieškoti</button>
           </div>
+          <button onclick="showPopularUsers()" class="w-full bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium hover:bg-slate-200">Populiariausi vartotojai</button>
           <ul id="userResults" class="space-y-2 text-sm"></ul>
           <div id="socialInfo" class="text-xs text-slate-500"></div>
         </div>
@@ -313,21 +318,24 @@
             <div id="classList" class="space-y-3"></div>
           </div>
         </div>
-        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-3 h-fit">
-          <h3 class="font-bold text-lg">Naujas klubas</h3>
-          <input id="gName" placeholder="Pavadinimas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="gCity" placeholder="Miestas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="gAddr" placeholder="Adresas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="gEquip" placeholder="Įranga (per kablelį)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <button onclick="createGym()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">+ Sukurti klubą</button>
-          <hr class="border-slate-100" />
-          <h3 class="font-bold text-lg">Nauja grupinė treniruotė</h3>
-          <p class="text-xs text-slate-500">Tik savo klubo savininkams.</p>
-          <select id="cGym" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm"></select>
-          <input id="cTitle" placeholder="Pavadinimas (pvz. Joga)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="cStart" type="datetime-local" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <input id="cCap" type="number" min="1" placeholder="Vietų skaičius" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
-          <button onclick="createClass()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">+ Paskelbti</button>
+        <div id="gymManagementControls" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-3 h-fit">
+          <div id="createGymControls" class="space-y-3">
+            <h3 class="font-bold text-lg">Naujas klubas</h3>
+            <input id="gName" maxlength="100" required placeholder="Pavadinimas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="gCity" maxlength="60" required placeholder="Miestas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="gAddr" maxlength="200" required placeholder="Adresas" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="gEquip" maxlength="500" placeholder="Įranga (per kablelį)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <button onclick="createGym()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">+ Sukurti klubą</button>
+          </div>
+          <hr id="gymControlsDivider" class="border-slate-100" />
+          <div id="classCreateControls" class="space-y-3">
+            <h3 class="font-bold text-lg">Nauja grupinė treniruotė</h3>
+            <select id="cGym" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm"></select>
+            <input id="cTitle" maxlength="100" required placeholder="Pavadinimas (pvz. Joga)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="cStart" type="datetime-local" onfocus="setClassMinDate()" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <input id="cCap" type="number" min="1" max="200" step="1" required placeholder="Vietų skaičius (1–200)" class="w-full border border-slate-200 p-2.5 rounded-xl text-sm" />
+            <button onclick="createClass()" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium">+ Paskelbti</button>
+          </div>
         </div>
       </section>
 
@@ -339,6 +347,7 @@
             <select id="sType" onchange="onSearchType()" class="border border-slate-200 p-2.5 rounded-xl text-sm">
               <option value="exercises">Pratimai</option>
               <option value="gyms">Sporto klubai</option>
+              <option value="classes">Grupinės treniruotės</option>
               <option value="users">Vartotojai</option>
             </select>
             <input id="sQ" placeholder="Paieškos frazė" onkeydown="if(event.key==='Enter')runSearch()" class="md:col-span-2 border border-slate-200 p-2.5 rounded-xl text-sm" />
@@ -355,6 +364,18 @@
       <!-- 8. STATISTIKA -->
       <section id="tab-stats" class="tab-section hidden space-y-4">
         <h2 class="text-2xl font-bold">Statistika</h2>
+        <details class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+          <summary class="font-semibold text-sm cursor-pointer">Pasirinkti rodomas statistikas</summary>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4 text-sm">
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="weekly-volume" checked onchange="renderStatsPanels()" />Pakeltas svoris per savaitę</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="weekly-workouts" checked onchange="renderStatsPanels()" />Treniruotės per savaitę</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="muscles" checked onchange="renderStatsPanels()" />Raumenų grupės</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="gyms" checked onchange="renderStatsPanels()" />Populiariausi klubai</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="classes" checked onchange="renderStatsPanels()" />Populiariausios grupinės</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="active-users" checked onchange="renderStatsPanels()" />Aktyviausi sekami vartotojai</label>
+            <label class="flex items-center gap-2"><input class="stats-toggle" type="checkbox" value="top-workouts" checked onchange="renderStatsPanels()" />Daugiausia patiktukų turinčios treniruotės</label>
+          </div>
+        </details>
         <div id="statsPanels" class="grid md:grid-cols-2 gap-4"></div>
       </section>
 

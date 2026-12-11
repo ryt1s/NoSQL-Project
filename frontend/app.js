@@ -44,15 +44,33 @@ async function login() {
 }
 
 async function register() {
+  const firstName = rFirstName.value.normalize("NFC").trim().replace(/\s+/g, " ");
+  const lastName = rLastName.value.normalize("NFC").trim().replace(/\s+/g, " ");
+  const email = rEmail.value.trim();
+  const password = rPass.value;
+  const namePartPattern = /^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u;
+  if (!namePartPattern.test(firstName) || !namePartPattern.test(lastName)) {
+    return notify("Įveskite vardą ir pavardę (raidės, tarpai, brūkšniai ar apostrofai)", false);
+  }
+  const name = `${firstName} ${lastName}`;
+  if (firstName.length > 40 || lastName.length > 40 || name.length > 80) {
+    return notify("Vardas ir pavardė kartu negali viršyti 80 simbolių", false);
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) {
+    return notify("Įveskite galiojantį el. pašto adresą", false);
+  }
+  if (password.length < 6 || new TextEncoder().encode(password).length > 72) {
+    return notify("Slaptažodis turi būti bent 6 simbolių ir neviršyti 72 UTF-8 baitų", false);
+  }
   const res = await fetch(`${API}/auth/register`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: rName.value, email: rEmail.value, password: rPass.value })
+    body: JSON.stringify({ first_name: firstName, last_name: lastName, email, password })
   });
   const data = await res.json();
   if (!res.ok) return notify(data.detail?.[0]?.msg || data.detail || "Registracijos klaida", false);
   token = data.token;
   localStorage.setItem("token", token);
-  localStorage.setItem("name", rName.value);
+  localStorage.setItem("name", name);
   notify("Paskyra sukurta!");
   initApp();
 }
@@ -78,6 +96,7 @@ async function initApp() {
     if (!res.ok) {
       localStorage.removeItem("token");
       localStorage.removeItem("name");
+      localStorage.removeItem("role");
       token = null;
 
       authScreen.classList.remove("hidden");
@@ -85,6 +104,8 @@ async function initApp() {
       return;
     }
 
+    const currentUser = await res.json();
+    localStorage.setItem("role", currentUser.role || "user");
     authScreen.classList.add("hidden");
     appScreen.classList.remove("hidden");
     userName.textContent = localStorage.getItem("name") || "";
@@ -158,6 +179,7 @@ function pickEx(ex) {
 }
 
 function addSetRow() {
+  if (setsContainer.children.length >= 10) return notify("Vienam pratimui galima įvesti iki 10 serijų", false);
   const idx = setsContainer.children.length + 1;
   const row = document.createElement("div");
   row.className = "set-row bg-white p-2 rounded-lg border space-y-1.5";
@@ -169,11 +191,11 @@ function addSetRow() {
     <div class="grid grid-cols-2 gap-2">
       <div>
         <label class="block text-[11px] text-slate-500 mb-0.5">Pakartojimai</label>
-        <input type="number" class="s-reps w-full border p-1.5 rounded" placeholder="pvz. 10" />
+        <input type="number" min="0.1" max="50" step="0.1" class="s-reps w-full border p-1.5 rounded" placeholder="0.1–50" />
       </div>
       <div>
         <label class="block text-[11px] text-slate-500 mb-0.5">Svoris (kg)</label>
-        <input type="number" class="s-weight w-full border p-1.5 rounded" placeholder="0" />
+        <input type="number" min="0" max="500" step="0.01" class="s-weight w-full border p-1.5 rounded" placeholder="0–500 kg" />
       </div>
     </div>`;
   setsContainer.appendChild(row);
@@ -187,6 +209,10 @@ function addExToWorkout() {
   })).filter(s => s.reps > 0);
 
   if (!sets.length) return notify("Įveskite bent vienos serijos pakartojimus", false);
+  if (sets.some(s => s.reps > 50 || Math.abs(s.reps * 10 - Math.round(s.reps * 10)) > 1e-8 ||
+      s.weight_kg < 0 || s.weight_kg > 500 || Math.abs(s.weight_kg * 100 - Math.round(s.weight_kg * 100)) > 1e-8)) {
+    return notify("Pakartojimai: 0.1–50 (1 skaitmuo po kablelio); svoris: 0–500 kg (2 skaitmenys po kablelio)", false);
+  }
   draftExList.push({ exercise_id: selectedEx.id, exercise_name: selectedEx.name, sets });
 
   draftExercises.innerHTML = draftExList.map(e =>
@@ -198,9 +224,14 @@ function addExToWorkout() {
 }
 
 async function saveWorkout() {
+  const rawDuration = wMin.value.trim().replace(",", ".");
+  const duration = Number(rawDuration);
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(rawDuration) || !Number.isFinite(duration) || duration <= 0 || duration > 300) {
+    return notify("Trukmė turi būti nuo 0.01 iki 300 min. (iki 2 skaitmenų po kablelio)", false);
+  }
   const res = await fetch(`${API}/workouts`, {
     method: "POST", headers: headers(),
-    body: JSON.stringify({ title: wTitle.value, duration_min: +wMin.value, exercises: draftExList })
+    body: JSON.stringify({ title: wTitle.value, duration_min: duration, exercises: draftExList })
   });
   if (!res.ok) return notify("Patikrinkite laukus", false);
   wTitle.value = ""; draftExList = []; draftExercises.innerHTML = "";
@@ -214,7 +245,7 @@ async function loadWorkouts() {
   workoutList.innerHTML = items.map(w => `
     <li class="p-4 bg-slate-50 rounded-xl flex justify-between items-start gap-4">
       <div class="space-y-1.5">
-        <div class="font-semibold">${w.title} <span class="text-xs font-normal text-slate-500">· ${w.duration_min} min · ${w.date.slice(0,10)}</span></div>
+        <div class="font-semibold">${w.title} <span class="text-xs font-normal text-slate-500">· ${Number(w.duration_min).toString()} min · ${w.date.slice(0,10)}</span></div>
         <div class="space-y-1 text-xs text-slate-600">
           ${w.exercises.map(e => `<div>• <b>${e.exercise_name}</b>: ${e.sets.map((s, i) => `S${i+1}: ${s.reps} pak. (${s.weight_kg} kg)`).join(" · ")}</div>`).join("") || "<div>Be pratimų</div>"}
         </div>
@@ -367,7 +398,11 @@ function renderChart(items) {
 }
 
 async function addWeight() {
-  const res = await fetch(`${API}/weights`, { method: "POST", headers: headers(), body: JSON.stringify({ weight_kg: +newWeight.value }) });
+  const weight = Number(newWeight.value);
+  if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
+    return notify("Svoris turi būti 20–300 kg", false);
+  }
+  const res = await fetch(`${API}/weights`, { method: "POST", headers: headers(), body: JSON.stringify({ weight_kg: weight }) });
   if (!res.ok) return notify("Svoris turi būti 20–300 kg", false);
   newWeight.value = "";
   notify("Svoris užregistruotas!");
@@ -376,7 +411,12 @@ async function addWeight() {
 
 function onGoalTypeChange() {
   const type = goalType.value;
-  goalDeadlineWrap.classList.toggle("hidden", type !== "weight");
+  const isWeight = type === "weight";
+  goalDeadlineWrap.classList.toggle("hidden", !isWeight);
+  goalVal.min = isWeight ? "20" : "0.01";
+  goalVal.step = isWeight ? "0.1" : "any";
+  if (isWeight) goalVal.max = "300";
+  else goalVal.removeAttribute("max");
   const placeholders = { weight: "pvz. 80", workouts_per_week: "pvz. 4", daily_calories: "pvz. 2200" };
   goalVal.placeholder = placeholders[type] || "Reikšmė";
 }
@@ -384,6 +424,9 @@ function onGoalTypeChange() {
 async function addGoal() {
   const val = +goalVal.value;
   if (!val || val <= 0) return notify("Įveskite teigiamą reikšmę", false);
+  if (goalType.value === "weight" && (val < 20 || val > 300)) {
+    return notify("Tikslinis svoris turi būti 20–300 kg", false);
+  }
 
   const payload = { goal_type: goalType.value, target_value: val };
   if (goalType.value === "weight" && goalDeadline.value) {

@@ -10,7 +10,7 @@ from pymongo.errors import DuplicateKeyError
 from app.auth import get_current_user_id
 from app.db import db
 from app.models import CommentCreate, PostCreate
-from app.utils import to_oid, ser
+from app.utils import invalidate_followers_stats, invalidate_user_stats, to_oid, ser
 
 router = APIRouter(tags=["Social"])
 
@@ -37,12 +37,14 @@ async def follow(user_id: str, me: str = Depends(get_current_user_id)):
                                      "created_at": datetime.now(timezone.utc)})
     except DuplicateKeyError:
         raise HTTPException(409, "Jau seki šį vartotoją")
+    await invalidate_user_stats(me)
     return {"following": True}
 
 
 @router.delete("/users/{user_id}/follow")
 async def unfollow(user_id: str, me: str = Depends(get_current_user_id)):
     await db.follows.delete_one({"follower_id": me, "followed_id": user_id})
+    await invalidate_user_stats(me)
     return {"following": False}
 
 
@@ -51,6 +53,27 @@ async def my_social(me: str = Depends(get_current_user_id)):
     following = [f["followed_id"] async for f in db.follows.find({"follower_id": me})]
     followers = await db.follows.count_documents({"followed_id": me})
     return {"user_id": me, "following": following, "following_count": len(following), "followers_count": followers}
+
+
+@router.get("/users/popular")
+async def popular_users(me: str = Depends(get_current_user_id)):
+    rows = [user async for user in db.users.aggregate([
+        {"$match": {"_id": {"$ne": to_oid(me)}}},
+        {"$lookup": {
+            "from": "follows",
+            "let": {"target_id": {"$toString": "$_id"}},
+            "pipeline": [
+                {"$match": {"$expr": {"$eq": ["$followed_id", "$$target_id"]}}},
+                {"$count": "total"},
+            ],
+            "as": "follower_counts",
+        }},
+        {"$set": {"followers": {"$ifNull": [{"$arrayElemAt": ["$follower_counts.total", 0]}, 0]}}},
+        {"$sort": {"followers": -1, "name": 1}},
+        {"$limit": 50},
+        {"$project": {"name": 1, "followers": 1}},
+    ])]
+    return [{"id": str(user["_id"]), "name": user["name"], "followers": user["followers"]} for user in rows]
 
 
 # ---------------- Įrašai ----------------
@@ -136,11 +159,19 @@ async def _like(target_type: str, target_id: str, me: str):
                                    "created_at": datetime.now(timezone.utc)})
     except DuplicateKeyError:
         raise HTTPException(409, "Jau palaikinai")
+    if target_type == "workout":
+        workout = await db.workouts.find_one({"_id": to_oid(target_id)}, {"user_id": 1})
+        if workout:
+            await invalidate_followers_stats(workout["user_id"])
     return {"liked": True, "likes": await db.likes.count_documents({"target_id": target_id})}
 
 
-async def _unlike(target_id: str, me: str):
-    await db.likes.delete_one({"user_id": me, "target_id": target_id})
+async def _unlike(target_type: str, target_id: str, me: str):
+    result = await db.likes.delete_one({"user_id": me, "target_id": target_id})
+    if result.deleted_count and target_type == "workout":
+        workout = await db.workouts.find_one({"_id": to_oid(target_id)}, {"user_id": 1})
+        if workout:
+            await invalidate_followers_stats(workout["user_id"])
     return {"liked": False, "likes": await db.likes.count_documents({"target_id": target_id})}
 
 
@@ -165,7 +196,7 @@ async def like_workout(target_id: str, me: str = Depends(get_current_user_id)):
 
 @router.delete("/workouts/{target_id}/like")
 async def unlike_workout(target_id: str, me: str = Depends(get_current_user_id)):
-    return await _unlike(target_id, me)
+    return await _unlike("workout", target_id, me)
 
 
 @router.post("/workouts/{target_id}/comments", status_code=201)
@@ -185,7 +216,7 @@ async def like_post(target_id: str, me: str = Depends(get_current_user_id)):
 
 @router.delete("/posts/{target_id}/like")
 async def unlike_post(target_id: str, me: str = Depends(get_current_user_id)):
-    return await _unlike(target_id, me)
+    return await _unlike("post", target_id, me)
 
 
 @router.post("/posts/{target_id}/comments", status_code=201)

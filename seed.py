@@ -1,17 +1,44 @@
 import asyncio
+import os
 import random
 from datetime import datetime, timedelta, timezone
 from passlib.context import CryptContext
 from app.db import db, es_client, redis_client, close_connections
+from app.models import UserCreate
 
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 random.seed(11)
 
 COLLECTIONS = ["users", "exercises", "workouts", "food_items", "meal_logs", "weight_logs", "goals",
-               "follows", "likes", "comments", "posts", "gyms", "classes", "class_signups"]
+               "follows", "likes", "comments", "posts", "gyms", "gym_follows", "classes", "class_signups"]
+DEMO_PEOPLE = [
+    ("Jonas Sportininkas", "demo@nemesk.lt"),
+    ("Eglė Kazlauskaitė", "egle@nemesk.lt"),
+    ("Tomas Vaitkus", "tomas@nemesk.lt"),
+    ("Ieva Jankauskienė", "ieva@nemesk.lt"),
+    ("Mantas Petraitis", "mantas@nemesk.lt"),
+    ("Austėja Petrauskaitė", "austeja@nemesk.lt"),
+    ("Lukas Žukauskas", "lukas@nemesk.lt"),
+    ("Gabija Stankevičiūtė", "gabija@nemesk.lt"),
+    ("Paulius Jonauskas", "paulius@nemesk.lt"),
+    ("Rūta Balčiūnaitė", "ruta@nemesk.lt"),
+]
 
 
 async def seed():
+    admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    admin_password = os.getenv("ADMIN_PASSWORD", "")
+    if bool(admin_email) != bool(admin_password):
+        raise ValueError("Nustatykite abu kintamuosius: ADMIN_EMAIL ir ADMIN_PASSWORD.")
+    if admin_email:
+        admin_user = UserCreate(
+            first_name="Administratorius", last_name="Paskyra",
+            email=admin_email, password=admin_password,
+        )
+        admin_email = admin_user.email
+    if admin_email in {email for _, email in DEMO_PEOPLE}:
+        raise ValueError("ADMIN_EMAIL negali sutapti su demo vartotojo el. paštu.")
+
     # Išvalom senus duomenis (Mongo, Elasticsearch, Redis kešą)
     for col in COLLECTIONS:
         await db[col].delete_many({})
@@ -24,21 +51,27 @@ async def seed():
             await redis_client.delete(key)
 
     # 1. Vartotojai (visi su slaptažodžiu demo123; pagrindinis demo@nemesk.lt)
-    people = [
-        ("Jonas Sportininkas", "demo@nemesk.lt"),
-        ("Eglė Kazlauskaitė", "egle@nemesk.lt"),
-        ("Tomas Vaitkus", "tomas@nemesk.lt"),
-        ("Ieva Jankauskienė", "ieva@nemesk.lt"),
-    ]
+    people = DEMO_PEOPLE
     pw = pwd_ctx.hash("demo123")
     now = datetime.now(timezone.utc)
     uids = []
     for name, email in people:
         res = await db.users.insert_one({"name": name, "email": email, "password_hash": pw,
+                                         "role": "user",
                                          "created_at": now - timedelta(days=random.randint(30, 90))})
         uids.append(str(res.inserted_id))
         await es_client.index(index="users", id=str(res.inserted_id), document={"name": name})
     uid = uids[0]
+
+    if admin_email:
+        admin_res = await db.users.insert_one({
+            "name": "Administratorius",
+            "email": admin_email,
+            "password_hash": pwd_ctx.hash(admin_password),
+            "role": "admin",
+            "created_at": now,
+        })
+        await es_client.index(index="users", id=str(admin_res.inserted_id), document={"name": "Administratorius"})
 
     # 2. Pratimai (MongoDB + Elasticsearch)
     exercises = [
@@ -87,7 +120,7 @@ async def seed():
     titles = ["Krūtinė ir presas", "Kojų diena", "Nugaros diena", "Pečiai ir rankos", "Viso kūno", "Kardio ir core"]
     workout_ids = []
     for u in uids:
-        for _ in range(random.randint(5, 8)):
+        for _ in range(random.randint(7, 10)):
             picks = random.sample(range(len(exercises)), random.randint(2, 4))
             exs = []
             for p in picks:
@@ -111,12 +144,13 @@ async def seed():
                            "muscle_group": exercises[i]["muscle_group"],
                            "sets": [{"reps": 10, "weight_kg": 70 + 20 * i}, {"reps": 8, "weight_kg": 75 + 25 * i}]}]})
 
-    # 5. Mityba, svoris, tikslai (demo vartotojui)
+    # 5. Mityba, svoris, tikslai
     await db.meal_logs.insert_many([
         {"user_id": uid, "food_id": f_ids[1], "food_name": "Avižiniai dribsniai", "grams": 80, "calories": 311, "meal_type": "Pusryčiai", "date": now},
         {"user_id": uid, "food_id": f_ids[0], "food_name": "Vištienos krūtinėlė", "grams": 200, "calories": 330, "meal_type": "Pietūs", "date": now},
         {"user_id": uid, "food_id": f_ids[2], "food_name": "Bananas", "grams": 120, "calories": 107, "meal_type": "Užkandis", "date": now},
-        {"user_id": uid, "food_id": f_ids[6], "food_name": "Virti ryžiai", "grams": 150, "calories": 195, "meal_type": "Vakarienė", "date": now - timedelta(days=1)}
+        {"user_id": uid, "food_id": f_ids[6], "food_name": "Virti ryžiai", "grams": 150, "calories": 195, "meal_type": "Vakarienė", "date": now - timedelta(days=1)},
+        {"user_id": uid, "food_id": f_ids[5], "food_name": "Kiaušinis", "grams": 100, "calories": 143, "meal_type": "Pusryčiai", "date": now - timedelta(days=1)}
     ])
     await db.weight_logs.insert_many([
         {"user_id": uid, "weight_kg": 86.5, "date": now - timedelta(days=14)},
@@ -127,16 +161,43 @@ async def seed():
         {"user_id": uid, "goal_type": "weight", "target_value": 80.0, "deadline": now + timedelta(days=60)},
         {"user_id": uid, "goal_type": "daily_calories", "target_value": 2200.0, "deadline": None}
     ])
+    for user_id in uids[1:]:
+        chosen_foods = random.sample(range(len(foods)), 3)
+        meals = []
+        for meal_idx, food_idx in enumerate(chosen_foods):
+            grams = random.choice([100, 150, 200])
+            food = foods[food_idx]
+            meals.append({
+                "user_id": user_id, "food_id": f_ids[food_idx], "food_name": food["name"],
+                "grams": grams, "calories": round(food["calories_per_100g"] * grams / 100),
+                "meal_type": ["Pusryčiai", "Pietūs", "Vakarienė"][meal_idx],
+                "date": now - timedelta(days=meal_idx // 2),
+            })
+        await db.meal_logs.insert_many(meals)
 
-    # 6. Socialinė dalis: demo vartotojas seka 3 žmones, jį seka kiti; patiktukai ir komentarai
+        starting_weight = random.randint(58, 105)
+        await db.weight_logs.insert_many([
+            {"user_id": user_id, "weight_kg": starting_weight, "date": now - timedelta(days=14)},
+            {"user_id": user_id, "weight_kg": starting_weight - 0.5, "date": now - timedelta(days=7)},
+            {"user_id": user_id, "weight_kg": starting_weight - 1, "date": now},
+        ])
+        await db.goals.insert_many([
+            {"user_id": user_id, "goal_type": "weight", "target_value": float(starting_weight - 5),
+             "deadline": now + timedelta(days=60)},
+            {"user_id": user_id, "goal_type": "workouts_per_week", "target_value": 3.0, "deadline": None},
+        ])
+
+    # 6. Socialinė dalis: susietas demo vartotojų tinklas, patiktukai ir komentarai
     for i, u in enumerate(uids[1:], start=1):
-        if i <= 3:
+        if i <= 5:
             await db.follows.insert_one({"follower_id": uid, "followed_id": u, "created_at": now})
         if i % 2 == 1:
             await db.follows.insert_one({"follower_id": u, "followed_id": uid, "created_at": now})
+        if i > 1:
+            await db.follows.insert_one({"follower_id": u, "followed_id": uids[i - 1], "created_at": now})
     comment_texts = ["Šaunu!", "Puiki treniruotė", "Kokį svorį kėlei?", "Reikia pabandyti"]
     names = {u: n for u, (n, _) in zip(uids, people)}
-    for wid, owner in random.sample(workout_ids, min(18, len(workout_ids))):
+    for wid, owner in random.sample(workout_ids, min(24, len(workout_ids))):
         for liker in random.sample(uids, random.randint(0, 4)):
             if liker != owner:
                 await db.likes.insert_one({"user_id": liker, "target_type": "workout", "target_id": wid, "created_at": now})
@@ -153,7 +214,7 @@ async def seed():
     for wid, owner in workout_ids:
         by_owner.setdefault(owner, []).append(wid)
     post_ids = []
-    for i, text in enumerate(post_texts * 2):
+    for i, text in enumerate(post_texts * 3):
         owner = uids[i % len(uids)]
         attach = random.choice(by_owner[owner]) if i % 3 == 0 else None
         res = await db.posts.insert_one({"user_id": owner, "text": text, "workout_id": attach,
@@ -185,10 +246,15 @@ async def seed():
                               document={"name": name, "city": city, "address": addr, "equipment": equip})
     for i, u in enumerate(uids):
         await db.users.update_one({"_id": __import__("bson").ObjectId(u)}, {"$set": {"gym_id": gym_ids[i % 3]}})
+        followed_gym_ids = {gym_ids[i % 3], gym_ids[(i + 1) % 3]}
+        await db.gym_follows.insert_many([
+            {"user_id": u, "gym_id": gid, "created_at": now}
+            for gid in followed_gym_ids
+        ])
 
     class_ids = []
     for gi, gid in enumerate(gym_ids):
-        for title, cap in [("Rytinis HIIT", 3), ("Joga", 12), ("Jėgos pagrindai", 10)]:
+        for title, cap in [("Rytinis HIIT", 3), ("Joga", 12), ("Jėgos pagrindai", 10), ("Pilatesas", 10)]:
             starts = now + timedelta(days=random.randint(1, 6), hours=gi + 1)
             res = await db.classes.insert_one({
                 "gym_id": gid, "gym_name": gyms[gi][0], "title": title, "starts_at": starts,
@@ -205,7 +271,11 @@ async def seed():
     for idx in ["exercises", "food_items", "gyms", "users"]:
         await es_client.indices.refresh(index=idx)
     print(f"Seed baigtas! Demo: demo@nemesk.lt / demo123 (user_id: {uid})")
-    print(f"Vartotojai: {len(uids)}, treniruotės: {len(workout_ids) + 2}, įrašai: {len(post_ids)}, klubai: {len(gym_ids)}, grupinės: {len(class_ids)}")
+    if admin_email:
+        print(f"Administratorius sukurtas: {admin_email}")
+    else:
+        print("Administratorius nesukurtas. Prieš seed paleidimą nustatykite ADMIN_EMAIL ir ADMIN_PASSWORD.")
+    print(f"Vartotojai: {len(uids) + int(bool(admin_email))}, treniruotės: {len(workout_ids) + 2}, įrašai: {len(post_ids)}, klubai: {len(gym_ids)}, grupinės: {len(class_ids)}")
     await close_connections()
 
 
