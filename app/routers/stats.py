@@ -107,7 +107,8 @@ async def top_workouts(_: str = Depends(get_current_user_id)):
     """Daugiausia patiktukų surinkusios treniruotės."""
     async def compute():
         rows = [r async for r in db.likes.aggregate([
-            {"$group": {"_id": "$workout_id", "likes": {"$sum": 1}}},
+            {"$match": {"target_type": "workout"}},
+            {"$group": {"_id": "$target_id", "likes": {"$sum": 1}}},
             {"$sort": {"likes": -1}}, {"$limit": 5},
         ])]
         workouts = {str(w["_id"]): w async for w in db.workouts.find({"_id": {"$in": [to_oid(r["_id"]) for r in rows]}})}

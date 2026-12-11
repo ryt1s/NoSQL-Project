@@ -304,8 +304,19 @@ async function saveMeal() {
 async function loadMeals() {
   const res = await fetch(`${API}/meals`, { headers: headers() });
   const items = await res.json();
-  const today = new Date().toISOString().slice(0, 10);
-  statsState.todayKcal = items.filter(m => m.date.slice(0, 10) === today).reduce((s, m) => s + m.calories, 0);
+  const today = new Date();
+
+statsState.todayKcal = items
+  .filter(m => {
+    const mealDate = new Date(m.date);
+
+    return (
+      mealDate.getFullYear() === today.getFullYear() &&
+      mealDate.getMonth() === today.getMonth() &&
+      mealDate.getDate() === today.getDate()
+    );
+  })
+  .reduce((sum, m) => sum + Number(m.calories || 0), 0);
 
   const order = ["Pusryčiai", "Pietūs", "Vakarienė", "Užkandis"];
   const grouped = {};

@@ -147,3 +147,64 @@ class GoalCreate(BaseModel):
         if v < datetime.now(timezone.utc):
             raise ValueError("Terminas negali būti praeityje")
         return v
+
+# ---------- Socialinė dalis, sporto klubai, grupinės treniruotės ----------
+
+class CommentCreate(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def text_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Komentaras negali būti tuščias")
+        return v.strip()
+
+
+class MembershipType(BaseModel):
+    name: str = Field(..., min_length=1, max_length=50)
+    price_eur: float = Field(..., ge=0, le=10000)
+
+
+class GymCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    city: str = Field(..., min_length=1, max_length=60)
+    address: str = Field(..., min_length=1, max_length=200)
+    opening_hours: str = Field(default="06:00-22:00", max_length=50)
+    equipment: List[str] = []
+    membership_types: List[MembershipType] = []
+
+    @field_validator("name", "city", "address")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Laukas negali būti tuščias")
+        return v.strip()
+
+
+class ClassCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=100)
+    starts_at: datetime
+    capacity: int = Field(..., gt=0, le=200)
+    trainer: str = Field(default="", max_length=100)
+
+    @field_validator("starts_at")
+    @classmethod
+    def starts_in_future(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        if v < datetime.now(timezone.utc):
+            raise ValueError("Treniruotė negali prasidėti praeityje")
+        return v
+
+
+class PostCreate(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1000)
+    workout_id: Optional[str] = None
+
+    @field_validator("text")
+    @classmethod
+    def post_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Įrašas negali būti tuščias")
+        return v.strip()

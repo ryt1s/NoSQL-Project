@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
-from app.db import db, redis_client, es_client, close_connections
+from app.db import db, redis_client, es_client, close_connections, init_indexes
 from app.models import (
     UserCreate, Exercise, WorkoutCreate,
     FoodItem, MealLogCreate, WeightLogCreate, GoalCreate
@@ -17,6 +17,9 @@ from app.auth import (
     get_current_user_id, delete_session, security
 )
 
+from app.routers import social, gyms, stats, search as search_router
+from app.utils import invalidate_user_stats
+
 def to_oid(id_str: str) -> ObjectId:
     if not ObjectId.is_valid(id_str):
         raise HTTPException(400, "Netinkamas ID formatas")
@@ -24,37 +27,25 @@ def to_oid(id_str: str) -> ObjectId:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Unikalus vartotojų el. paštas
-    await db.users.create_index(
-        "email",
-        unique=True
-    )
+    await init_indexes()
 
-    # Vartotojų treniruočių paieška pagal datą
-    await db.workouts.create_index([
-        ("user_id", 1),
-        ("date", -1)
-    ])
-
-    # Vartotojų maisto įrašų paieška pagal datą
     await db.meal_logs.create_index([
         ("user_id", 1),
         ("date", -1)
     ])
 
-    # Vartotojų svorio istorija pagal datą
     await db.weight_logs.create_index([
         ("user_id", 1),
         ("date", 1)
     ])
 
-    # Vartotojų tikslų paieška
     await db.goals.create_index([
         ("user_id", 1),
         ("goal_type", 1)
     ])
 
     yield
+
     await close_connections()
 
 app = FastAPI(title="(Ne)mesk API", lifespan=lifespan)
@@ -66,12 +57,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(social.router)
+app.include_router(gyms.router)
+app.include_router(stats.router)
+app.include_router(search_router.router)
+
 def serialize(doc: dict) -> dict:
     doc["id"] = str(doc.pop("_id"))
     return doc
 
 async def invalidate_analytics(user_id: str):
     await redis_client.delete(f"analytics:{user_id}")
+    await invalidate_user_stats(user_id)
 
 class LoginData(BaseModel):
     email: str
@@ -92,6 +89,11 @@ async def register(user: UserCreate):
     doc["password_hash"] = hash_password(user.password)
     doc["created_at"] = datetime.now(timezone.utc)
     res = await db.users.insert_one(doc)
+    await es_client.index(
+    index="users",
+    id=str(res.inserted_id),
+    document={"name": user.name}
+    )
     token = await create_session(str(res.inserted_id))
     return {"token": token, "user_id": str(res.inserted_id)}
 
@@ -223,6 +225,7 @@ async def add_workout(w: WorkoutCreate, user_id: str = Depends(get_current_user_
         if not db_ex:
             raise HTTPException(404, f"Pratimas nerastas: {ex.exercise_id}")
         ex.exercise_name = db_ex["name"]  # automatiškai paima tikrą pavadinimą
+        ex.muscle_group = db_ex.get("muscle_group")
 
     doc = {**w.model_dump(), "user_id": user_id}
     res = await db.workouts.insert_one(doc)
@@ -236,10 +239,19 @@ async def get_workouts(user_id: str = Depends(get_current_user_id)):
 
 @app.delete("/workouts/{workout_id}", tags=["Workouts"])
 async def delete_workout(workout_id: str, user_id: str = Depends(get_current_user_id)):
-    res = await db.workouts.delete_one({"_id": to_oid(workout_id), "user_id": user_id})
+    res = await db.workouts.delete_one({
+        "_id": to_oid(workout_id),
+        "user_id": user_id
+    })
+
     if not res.deleted_count:
         raise HTTPException(404, "Treniruotė nerasta")
+
+    await db.likes.delete_many({"target_id": workout_id})
+    await db.comments.delete_many({"target_id": workout_id})
+
     await invalidate_analytics(user_id)
+
     return {"deleted": True}
 
 # --- MITYBA (CRUD) ---
